@@ -53,6 +53,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as dictApi from '@/api/dict'
+import { confirmDialog } from '@/utils/confirm'
 
 const categories = ref<any[]>([])
 const total = ref(0)
@@ -118,7 +119,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除分类 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除分类 ${row.name} 吗？`)) {
     await dictApi.deleteDictCategory(row.id)
     await loadData()
   }

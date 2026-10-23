@@ -71,6 +71,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import * as externalDatasourceApi from '@/api/external-datasource'
 import { toastError } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const dataSources = ref<any[]>([])
 const total = ref(0)
@@ -189,7 +190,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除数据源 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除数据源 ${row.name} 吗？`)) {
     await externalDatasourceApi.deleteExternalDataSource(row.id)
     await loadData()
   }

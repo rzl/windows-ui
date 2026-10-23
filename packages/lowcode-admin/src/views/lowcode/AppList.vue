@@ -114,6 +114,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as appApi from '@/api/app'
 import { toastError } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const apps = ref<any[]>([])
@@ -215,7 +216,7 @@ async function toggleMarket(row: any) {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除应用 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除应用 ${row.name} 吗？`)) {
     await appApi.deleteApp(row.id)
     await loadData()
   }

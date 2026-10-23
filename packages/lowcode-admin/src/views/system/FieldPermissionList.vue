@@ -77,6 +77,7 @@ import { useAuthStore } from '@/stores/auth'
 import * as fieldPermissionApi from '@/api/fieldPermission'
 import * as lowcodeApi from '@/api/lowcode'
 import * as roleApi from '@/api/role'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const list = ref<any[]>([])
@@ -186,7 +187,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除规则 ${row.model_code}.${row.field_code} 吗？`)) {
+  if (await confirmDialog(`确定删除规则 ${row.model_code}.${row.field_code} 吗？`)) {
     await fieldPermissionApi.deleteFieldPermission(row.id)
     await loadData()
   }

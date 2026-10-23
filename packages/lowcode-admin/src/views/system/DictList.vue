@@ -101,6 +101,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import * as dictApi from '@/api/dict'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -191,7 +192,7 @@ async function handleSaveDict() {
 }
 
 async function handleDeleteDict(row: any) {
-  if (confirm(`确定删除字典 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除字典 ${row.name} 吗？`)) {
     await dictApi.deleteDict(row.id)
     await loadData()
   }
@@ -240,7 +241,7 @@ async function handleSaveItem() {
 }
 
 async function handleDeleteItem(row: any) {
-  if (confirm(`确定删除字典项 ${row.label} 吗？`)) {
+  if (await confirmDialog(`确定删除字典项 ${row.label} 吗？`)) {
     await dictApi.deleteDictItem(row.id)
     const detail = await dictApi.getDict(currentDict.value.id)
     currentItems.value = detail.items || []

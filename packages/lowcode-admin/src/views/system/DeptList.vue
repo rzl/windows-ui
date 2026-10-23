@@ -57,6 +57,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import * as deptApi from '@/api/dept'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const depts = ref<any[]>([])
@@ -157,7 +158,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除部门 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除部门 ${row.name} 吗？`)) {
     await deptApi.deleteDept(row.id)
     await loadData()
   }

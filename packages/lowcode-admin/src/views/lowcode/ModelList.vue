@@ -104,6 +104,7 @@ import * as lowcodeApi from '@/api/lowcode'
 import * as flowApi from '@/api/flow'
 import { useAuthStore } from '@/stores/auth'
 import FlowDesigner from '@/components/flow-designer/FlowDesigner.vue'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -194,7 +195,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除模型 ${row.name} 吗？关联物理表将被删除。`)) {
+  if (await confirmDialog(`确定删除模型 ${row.name} 吗？关联物理表将被删除。`)) {
     await lowcodeApi.deleteModel(row.id)
     await loadData()
   }

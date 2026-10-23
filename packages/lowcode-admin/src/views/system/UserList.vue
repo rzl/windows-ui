@@ -71,6 +71,7 @@
 import { reactive, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const store = useUserStore()
@@ -133,7 +134,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除用户 ${row.username} 吗？`)) {
+  if (await confirmDialog(`确定删除用户 ${row.username} 吗？`)) {
     await store.remove([row.id])
   }
 }
@@ -144,7 +145,7 @@ function handleSelectionChange(rows: any[]) {
 
 async function handleBatchDelete() {
   if (selectedIds.value.length === 0) return
-  if (confirm(`确定删除选中的 ${selectedIds.value.length} 条记录吗？`)) {
+  if (await confirmDialog(`确定删除选中的 ${selectedIds.value.length} 条记录吗？`)) {
     await store.remove(selectedIds.value)
     selectedIds.value = []
   }

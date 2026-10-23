@@ -56,6 +56,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as reportApi from '@/api/report'
 import * as lowcodeApi from '@/api/lowcode'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const reports = ref<any[]>([])
@@ -132,7 +133,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除报表 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除报表 ${row.name} 吗？`)) {
     await reportApi.deleteReport(row.id)
     await loadData()
   }

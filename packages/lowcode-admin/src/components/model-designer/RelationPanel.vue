@@ -26,6 +26,7 @@
 import { computed, onMounted, ref } from 'vue'
 import * as relationApi from '@/api/relation'
 import RelationEditor from '@/views/lowcode/RelationEditor.vue'
+import { confirmDialog } from '@/utils/confirm'
 
 const props = defineProps<{
   modelCode?: string
@@ -78,7 +79,7 @@ function openEditor(row?: any) {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除关系 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除关系 ${row.name} 吗？`)) {
     await relationApi.deleteRelation(row.id)
     await loadData()
   }

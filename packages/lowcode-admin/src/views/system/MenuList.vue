@@ -69,6 +69,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import * as menuApi from '@/api/menu'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const menus = ref<any[]>([])
@@ -172,7 +173,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除菜单 ${row.title} 吗？`)) {
+  if (await confirmDialog(`确定删除菜单 ${row.title} 吗？`)) {
     await menuApi.deleteMenu(row.id)
     await loadData()
   }

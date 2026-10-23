@@ -46,6 +46,7 @@
 import { reactive, ref, watch } from 'vue'
 import * as modelVersionApi from '@/api/model-version'
 import { useAuthStore } from '@/stores/auth'
+import { confirmDialog } from '@/utils/confirm'
 
 const props = defineProps<{
   modelId: string
@@ -94,14 +95,14 @@ async function handleCreate() {
 }
 
 async function handleRollback(row: any) {
-  if (!confirm(`确定要回滚到版本 ${row.version} 吗？当前配置将被覆盖。`)) return
+  if (!(await confirmDialog(`确定要回滚到版本 ${row.version} 吗？当前配置将被覆盖。`))) return
   await modelVersionApi.rollbackModelVersion(props.modelId, row.id)
   emit('rollback')
   await loadVersions()
 }
 
 async function handleDelete(row: any) {
-  if (!confirm(`确定要删除版本 ${row.version} 吗？`)) return
+  if (!(await confirmDialog(`确定要删除版本 ${row.version} 吗？`))) return
   await modelVersionApi.deleteModelVersion(props.modelId, row.id)
   await loadVersions()
 }

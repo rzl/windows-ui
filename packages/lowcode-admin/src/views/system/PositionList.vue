@@ -53,6 +53,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import * as positionApi from '@/api/position'
+import { confirmDialog } from '@/utils/confirm'
 
 const positions = ref<any[]>([])
 const total = ref(0)
@@ -118,7 +119,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除职务 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除职务 ${row.name} 吗？`)) {
     await positionApi.deletePosition(row.id)
     await loadData()
   }

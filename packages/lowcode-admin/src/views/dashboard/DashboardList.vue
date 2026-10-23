@@ -52,6 +52,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as dashboardApi from '@/api/dashboard'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const list = ref<any[]>([])
@@ -117,7 +118,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除仪表盘 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除仪表盘 ${row.name} 吗？`)) {
     await dashboardApi.deleteDashboard(row.id)
     await loadData()
   }

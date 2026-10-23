@@ -48,6 +48,7 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
 import * as customApiVersionApi from '@/api/custom-api-version'
+import { confirmDialog } from '@/utils/confirm'
 
 const props = defineProps<{
   apiId: string
@@ -94,14 +95,14 @@ async function handleCreate() {
 }
 
 async function handleRollback(row: any) {
-  if (!confirm(`确定要回滚到版本 ${row.version} 吗？当前编辑器内容将被覆盖，且接口脚本会立即生效。`)) return
+  if (!(await confirmDialog(`确定要回滚到版本 ${row.version} 吗？当前编辑器内容将被覆盖，且接口脚本会立即生效。`))) return
   await customApiVersionApi.rollbackCustomApiVersion(props.apiId, row.id)
   emit('rollback')
   await loadVersions()
 }
 
 async function handleDelete(row: any) {
-  if (!confirm(`确定要删除版本 ${row.version} 吗？`)) return
+  if (!(await confirmDialog(`确定要删除版本 ${row.version} 吗？`))) return
   await customApiVersionApi.deleteCustomApiVersion(props.apiId, row.id)
   await loadVersions()
 }

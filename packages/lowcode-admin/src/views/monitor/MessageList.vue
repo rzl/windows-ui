@@ -74,6 +74,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import * as monitorApi from '@/api/monitor'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const list = ref<any[]>([])
@@ -188,7 +189,7 @@ async function handleRead(row: any) {
 }
 
 async function handleDelete(row: any) {
-  if (confirm('确定删除该消息吗？')) {
+  if (await confirmDialog('确定删除该消息吗？')) {
     await monitorApi.deleteMessage(row.id)
     await loadData()
   }

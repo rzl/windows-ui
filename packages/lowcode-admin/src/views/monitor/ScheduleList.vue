@@ -74,6 +74,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as scheduleApi from '@/api/schedule'
 import { toastError, toastSuccess } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const tasks = ref<any[]>([])
 const total = ref(0)
@@ -170,7 +171,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除任务 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除任务 ${row.name} 吗？`)) {
     await scheduleApi.deleteScheduledTask(row.id)
     await loadData()
   }

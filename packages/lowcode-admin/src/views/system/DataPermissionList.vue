@@ -90,6 +90,7 @@ import * as dataPermissionApi from '@/api/dataPermission'
 import * as lowcodeApi from '@/api/lowcode'
 import * as roleApi from '@/api/role'
 import * as userApi from '@/api/user'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const list = ref<any[]>([])
@@ -188,7 +189,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除规则 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除规则 ${row.name} 吗？`)) {
     await dataPermissionApi.deleteDataPermission(row.id)
     await loadData()
   }

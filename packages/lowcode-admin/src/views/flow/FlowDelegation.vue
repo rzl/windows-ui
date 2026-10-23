@@ -63,6 +63,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import * as flowApi from '@/api/flow'
 import * as userApi from '@/api/user'
+import { confirmDialog } from '@/utils/confirm'
 
 const delegations = ref<any[]>([])
 const total = ref(0)
@@ -145,7 +146,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm('确定删除该委托吗？')) {
+  if (await confirmDialog('确定删除该委托吗？')) {
     await flowApi.deleteFlowDelegation(row.id)
     await loadData()
   }

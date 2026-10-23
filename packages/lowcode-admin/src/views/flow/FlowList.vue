@@ -78,6 +78,7 @@
 import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 import * as flowApi from '@/api/flow'
 import * as lowcodeApi from '@/api/lowcode'
+import { confirmDialog } from '@/utils/confirm'
 
 // 设计器（含 @vue-flow 全家桶约 226KB）仅在打开编辑弹窗时才加载，
 // 避免流程列表页静态引入拖累首屏
@@ -182,7 +183,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除流程 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除流程 ${row.name} 吗？`)) {
     await flowApi.deleteFlowDefinition(row.id)
     await loadData()
   }
@@ -196,7 +197,7 @@ async function openVersionDialog(row: any) {
 }
 
 async function handleRollback(row: any) {
-  if (!confirm(`确定回滚到版本 v${row.version} 吗？`)) return
+  if (!(await confirmDialog(`确定回滚到版本 v${row.version} 吗？`))) return
   await flowApi.rollbackFlowDefinition(currentFlowCode.value, row.version)
   await loadData()
   await openVersionDialog({ code: currentFlowCode.value })

@@ -62,6 +62,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as monitorApi from '@/api/monitor'
+import { confirmDialog } from '@/utils/confirm'
 
 const list = ref<any[]>([])
 const total = ref(0)
@@ -140,7 +141,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除模板 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除模板 ${row.name} 吗？`)) {
     await monitorApi.deleteMessageTemplate(row.id)
     await loadData()
   }

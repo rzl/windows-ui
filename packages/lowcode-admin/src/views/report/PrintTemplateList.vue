@@ -62,6 +62,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as printApi from '@/api/print'
 import * as lowcodeApi from '@/api/lowcode'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const templates = ref<any[]>([])
@@ -154,7 +155,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除模板 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除模板 ${row.name} 吗？`)) {
     await printApi.deletePrintTemplate(row.id)
     await loadData()
   }

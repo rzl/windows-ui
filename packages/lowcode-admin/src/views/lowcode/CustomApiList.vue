@@ -55,6 +55,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as customApiApi from '@/api/customApi'
 import CustomApiVersionPanel from './CustomApiVersionPanel.vue'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const apis = ref<any[]>([])
@@ -121,7 +122,7 @@ async function handleTest(row: any) {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除接口 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除接口 ${row.name} 吗？`)) {
     await customApiApi.deleteCustomApi(row.id)
     await loadData()
   }

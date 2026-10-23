@@ -151,6 +151,7 @@ import request from '@/api/request'
 import { useAuthStore } from '@/stores/auth'
 import { getFieldTypeMeta } from '@/utils/pluginManager'
 import { toastError, toastInfo, toastSuccess, toastWarning } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -495,7 +496,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm('确定删除该记录吗？')) {
+  if (await confirmDialog('确定删除该记录吗？')) {
     await lowcodeApi.deleteDynamic(modelCode.value, row.id)
     await loadData()
   }
@@ -571,7 +572,7 @@ async function handleSaveQuery() {
   }
   try {
     if (existing) {
-      if (!confirm('已存在同名查询，是否覆盖？')) return
+      if (!(await confirmDialog('已存在同名查询，是否覆盖？'))) return
       await lowcodeApi.updateSavedQuery(modelCode.value, existing.id, payload)
     } else {
       await lowcodeApi.createSavedQuery(modelCode.value, payload)
@@ -585,7 +586,7 @@ async function handleSaveQuery() {
 }
 
 async function handleDeleteSavedQuery(id: string) {
-  if (!confirm('确定删除该常用查询吗？')) return
+  if (!(await confirmDialog('确定删除该常用查询吗？'))) return
   try {
     await lowcodeApi.deleteSavedQuery(modelCode.value, id)
     if (selectedSavedQuery.value === id) selectedSavedQuery.value = undefined
@@ -644,7 +645,7 @@ function handleSelectionChange(rows: any[]) {
 
 async function handleBatchDelete() {
   if (!selectedRows.value.length) return
-  if (confirm(`确定删除选中的 ${selectedRows.value.length} 条记录吗？`)) {
+  if (await confirmDialog(`确定删除选中的 ${selectedRows.value.length} 条记录吗？`)) {
     await lowcodeApi.deleteDynamicBatch(modelCode.value, selectedRows.value.map((r) => r.id))
     selectedRows.value = []
     await loadData()

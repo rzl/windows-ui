@@ -193,6 +193,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import * as monitorApi from '@/api/monitor'
 import { toastSuccess, toastWarning } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const server = ref<any>({})
 const onlineUsers = ref<any[]>([])
@@ -332,7 +333,7 @@ async function handleSaveRetentionPolicy() {
 }
 
 async function handleRunCleanup() {
-  if (!confirm('确定立即清理所有过期数据吗？此操作不可恢复。')) return
+  if (!(await confirmDialog('确定立即清理所有过期数据吗？此操作不可恢复。'))) return
   const result = await monitorApi.runCleanup()
   toastSuccess(`清理完成：公共监控数据 ${result.total} 条，自定义接口日志 ${result.customApiTotal} 条`)
   await loadRetentionPolicies()
@@ -438,7 +439,7 @@ async function handleSaveAlertRule() {
 }
 
 async function handleDeleteAlertRule(id: string) {
-  if (!confirm('确定删除该告警规则吗？')) return
+  if (!(await confirmDialog('确定删除该告警规则吗？'))) return
   await monitorApi.deleteAlertRule(id)
   await loadAlertRules()
 }

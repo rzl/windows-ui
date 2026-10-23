@@ -207,6 +207,7 @@ import * as dashboardApi from '@/api/dashboard'
 import * as printApi from '@/api/print'
 import * as pageApi from '@/api/page'
 import { toastSuccess, toastWarning } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const route = useRoute()
 const router = useRouter()
@@ -447,7 +448,7 @@ async function publish(row: any) {
 }
 
 async function rollback(row: any) {
-  if (!confirm(`确定回滚到 ${row.version} 吗？`)) return
+  if (!(await confirmDialog(`确定回滚到 ${row.version} 吗？`))) return
   await appApi.rollbackVersion(app.id, row.id)
   toastSuccess('回滚成功')
   await loadVersions()

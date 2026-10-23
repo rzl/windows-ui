@@ -56,6 +56,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as noticeApi from '@/api/notice'
+import { confirmDialog } from '@/utils/confirm'
 
 const notices = ref<any[]>([])
 const total = ref(0)
@@ -129,7 +130,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除公告 ${row.title} 吗？`)) {
+  if (await confirmDialog(`确定删除公告 ${row.title} 吗？`)) {
     await noticeApi.deleteNotice(row.id)
     await loadData()
   }

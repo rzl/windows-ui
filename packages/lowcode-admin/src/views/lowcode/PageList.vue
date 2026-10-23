@@ -58,6 +58,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import * as pageApi from '@/api/page'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const list = ref<any[]>([])
@@ -120,7 +121,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除页面 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除页面 ${row.name} 吗？`)) {
     await pageApi.deletePage(row.id)
     await loadData()
   }

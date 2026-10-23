@@ -313,6 +313,7 @@ import LinkageRuleDialog from '@/components/model-designer/LinkageRuleDialog.vue
 import FormLayoutDesignerDialog from '@/components/form-layout-designer/FormLayoutDesignerDialog.vue'
 import type { FormLayoutFieldMeta } from '@/components/form-layout-designer/context'
 import { toastError, toastSuccess, toastWarning } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -856,8 +857,8 @@ async function handleDeleteField(row: any) {
     toastWarning(relationTip)
     return
   }
-  const message = `确定删除字段 "${row.display_name}" 吗？\n\n警告：该操作会从物理表中删除对应列，该列的历史数据将永久丢失且不可恢复。`
-  if (confirm(message)) {
+  const message = `确定删除字段 "${row.display_name}" 吗？警告：该操作会从物理表中删除对应列，该列的历史数据将永久丢失且不可恢复。`
+  if (await confirmDialog(message)) {
     await lowcodeApi.deleteField(row.id)
     await loadData()
   }
@@ -877,8 +878,8 @@ async function handleBatchDeleteFields() {
     return
   }
   const names = rows.map((row) => row.display_name).join('、')
-  const message = `确定批量删除以下字段吗？\n${names}\n\n警告：该操作会从物理表中删除对应列，这些列的历史数据将永久丢失且不可恢复。`
-  if (!confirm(message)) return
+  const message = `确定批量删除以下字段吗？${names}，警告：该操作会从物理表中删除对应列，这些列的历史数据将永久丢失且不可恢复。`
+  if (!(await confirmDialog(message))) return
   await lowcodeApi.batchDeleteFields(rows.map((row) => row.id))
   selectedFields.value = []
   await loadData()

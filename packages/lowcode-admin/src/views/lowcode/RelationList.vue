@@ -38,6 +38,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import * as relationApi from '@/api/relation'
 import RelationEditor from './RelationEditor.vue'
+import { confirmDialog } from '@/utils/confirm'
 
 const relations = ref<any[]>([])
 const total = ref(0)
@@ -99,7 +100,7 @@ function openEditor(row?: any) {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除关系 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除关系 ${row.name} 吗？`)) {
     await relationApi.deleteRelation(row.id)
     await loadData()
   }

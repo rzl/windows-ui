@@ -90,6 +90,7 @@ import * as lowcodeApi from '@/api/lowcode'
 import * as monitorApi from '@/api/monitor'
 import * as userApi from '@/api/user'
 import { toastError, toastSuccess, toastWarning } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const tasks = ref<any[]>([])
 const total = ref(0)
@@ -250,7 +251,7 @@ async function confirmTransfer() {
 }
 
 async function handleUrge(row: any) {
-  if (!confirm('确定催办该任务吗？')) return
+  if (!(await confirmDialog('确定催办该任务吗？'))) return
   await flowApi.urgeTask(row.id)
   toastSuccess('催办成功')
 }

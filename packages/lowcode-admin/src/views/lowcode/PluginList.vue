@@ -56,6 +56,7 @@ import { useRouter } from 'vue-router'
 import * as pluginApi from '@/api/plugin'
 import { initPlugins } from '@/utils/pluginManager'
 import { toastError } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 
 const router = useRouter()
 const plugins = ref<any[]>([])
@@ -226,7 +227,7 @@ async function handleDisable(row: any) {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除插件 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除插件 ${row.name} 吗？`)) {
     await pluginApi.deletePlugin(row.id)
     await initPlugins()
     await loadData()

@@ -53,6 +53,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import request from '@/api/request'
+import { confirmDialog } from '@/utils/confirm'
 
 const list = ref<any[]>([])
 const total = ref(0)
@@ -117,7 +118,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除租户 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除租户 ${row.name} 吗？`)) {
     await request.delete(`/system/tenants/${row.id}`)
     await loadData()
   }

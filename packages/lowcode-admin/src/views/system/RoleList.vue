@@ -111,6 +111,7 @@ import * as roleApi from '@/api/role'
 import * as menuApi from '@/api/menu'
 import * as appApi from '@/api/app'
 import * as dataPermissionApi from '@/api/dataPermission'
+import { confirmDialog } from '@/utils/confirm'
 
 const auth = useAuthStore()
 const list = ref<any[]>([])
@@ -212,7 +213,7 @@ async function handleSave() {
 }
 
 async function handleDelete(row: any) {
-  if (confirm(`确定删除角色 ${row.name} 吗？`)) {
+  if (await confirmDialog(`确定删除角色 ${row.name} 吗？`)) {
     await roleApi.deleteRole(row.id)
     await loadData()
   }
