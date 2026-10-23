@@ -55,7 +55,7 @@
                 <button class="preset-btn" style="background:#ff69b4" @click="themeColors.primary = '#ff69b4'; updateTheme()" />
                 <button class="preset-btn" style="background:#d92b2b" @click="themeColors.primary = '#d92b2b'; updateTheme()" />
                 <button class="preset-btn" style="background:#3a9e3a" @click="themeColors.primary = '#3a9e3a'; updateTheme()" />
-                <input type="color" :value="themeColors.primary" @change="e => { themeColors.primary = (e.target as HTMLInputElement).value; updateTheme() }" class="color-input" title="primary" />
+                <w-color-picker :model-value="themeColors.primary" @update:model-value="(v: string) => { themeColors.primary = v; updateTheme() }" />
                 <button class="reset-btn" @click="resetTheme">{{ t('重置') }}</button>
                 <div class="color-preview" :style="{ backgroundColor: themeColors.primary }"></div>
               </div>
@@ -271,7 +271,9 @@ const navItems = [
 
 <style scoped>
 .playground { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-.playground-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: var(--w-xp-title-bar); color: #fff; flex-shrink: 0; overflow: hidden; }
+.playground-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: var(--w-xp-title-bar); color: #fff; flex-shrink: 0; overflow: visible; }
+/* 头部取色器靠屏幕右缘，弹层面板改为向左展开，避免超出视口 */
+.playground-header :deep(.w-color-picker__popper) { left: auto; right: 0; }
 .header-left { text-align: left; flex-shrink: 0; }
 .playground-header h1 { margin: 0 0 6px; font-size: 28px; }
 .playground-header p { margin: 0; opacity: 0.9; font-size: 13px; }
@@ -283,7 +285,7 @@ const navItems = [
 .size-btn:hover { background: rgba(255,255,255,0.25); }
 .size-btn.active { background: rgba(255,255,255,0.9); color: var(--w-color-primary); font-weight: bold; border-color: #fff; }
 .preset-btn { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.6); border-radius: 3px; cursor: pointer; padding: 0; }
-.color-input { width: 24px; height: 24px; border: 1px solid rgba(255,255,255,0.4); padding: 0; background: none; cursor: pointer; }
+
 .color-preview { width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.6); border-radius: 3px; }
 .reset-btn { padding: 3px 10px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; font-size: 12px; border-radius: 2px; }
 .reset-btn:hover { background: rgba(255,255,255,0.25); }

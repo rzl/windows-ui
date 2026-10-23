@@ -9,7 +9,7 @@
       <div class="theme-panel">
         <div class="theme-row">
           <span>主题色</span>
-          <input type="color" :value="app.theme.primary" @change="e => setPrimary((e.target as HTMLInputElement).value)">
+          <w-color-picker :model-value="app.theme.primary" @update:model-value="setPrimary" />
         </div>
         <div class="theme-row">
           <span>组件大小</span>

@@ -77,8 +77,7 @@
       <div class="setting-section">
         <h4>主题色</h4>
         <div class="color-row">
-          <input type="color" :value="app.theme.primary" @change="e => setPrimary((e.target as HTMLInputElement).value)">
-          <span>{{ app.theme.primary }}</span>
+          <w-color-picker :model-value="app.theme.primary" @update:model-value="setPrimary" />
         </div>
       </div>
 

@@ -60,7 +60,7 @@
           <w-input-tag v-model="crud.formModel.tags" />
         </w-form-item>
         <w-form-item label="内容">
-          <w-input v-model="crud.formModel.content" type="textarea" :rows="4" />
+          <textarea v-model="crud.formModel.content" class="w-xp-textarea" rows="4" />
         </w-form-item>
         <w-form-item label="状态">
           <w-switch v-model="crud.formModel.status" :active-text="'已发布'" :inactive-text="'草稿'" />
