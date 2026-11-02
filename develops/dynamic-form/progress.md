@@ -35,3 +35,5 @@
 - 2026-10-21：新增 PageNode 布局引擎（`page-layout-engine.ts`），`layout` 支持页面设计器节点树（form-field/form-grid/card/tabs/form-subtable/text/divider/image），按 schema 形态自动分流；子表编辑器抽取为 `renderSubTableEditor` 共享
 - 2026-10-21：PageNode 布局改为全量委托页面设计器渲染器——form-field/form-grid/form-subtable 注册为页面设计器插件组件桥接字段运行时，其余节点（含插件市场自定义组件）由 render-component 渲染并以表单记录为 formData 注入 PageContext
 - 2026-10-21：表单布局 PageContext 增强——展示类组件（统计卡片/文本/图片等）经绑定字段读取记录值，插件表单组件经 props.field 双向绑定记录字段
+- 2026-10-25：子表编辑器升级为行内可编辑（单元格控件支持 input/number/date/switch/ref，ref 列经 loadRefOptions 渲染引用下拉），补齐 WTable 操作列使删除按钮可用；`renderSubTableEditor` 供 legacy 与 PageNode 两种布局引擎共用，桥接 `DynamicFormBridge` 新增 `loadRefOptions`
+- 2026-10-26：修复「未知组件: form-subtable」——布局设计器关闭注销同名设计时组件后，PageNode 嵌套渲染（collapse/card 内子表）依赖插件查找但幂等标记阻止了补注册；ensureFormPageComponents 改为按实际注册状态检测缺失补注册

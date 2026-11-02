@@ -94,3 +94,5 @@ GET /api/lowcode/order?expand=customer_id
 3. **数据权限**：关联查询会同时受源模型和目标模型的数据权限控制。
 4. **中间表**：多对多关系的中间表需要预先存在，并包含源字段和目标字段。
 5. **一层展开**：当前 `expand` 只支持一层关联展开，不支持递归展开。
+6. **列表显示**：业务列表页通过后端 `LEFT JOIN` 生成的 `<field>_display` 列展示关联名称，因此列表请求无需传 `expand`（传了反而会把 `row[field]` 覆盖成对象，影响编辑回显）。
+7. **展开返回结构**：`expand` 展开时 `row[field]` 为目标记录对象（`belongsTo`），同时会生成 `<field>_display` 显示值；`hasMany` / `manyToMany` 展开为数组。

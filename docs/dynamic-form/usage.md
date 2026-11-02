@@ -92,7 +92,7 @@ PageNode 布局的渲染原则：`form-field / form-grid / form-subtable` 由字
 |------|------|
 | form-field | 模型字段，`props.field` 绑定字段名 |
 | form-grid | N 列字段栅格，`props.span` 为列数（移动端降为 `mobileColumns`） |
-| form-subtable | 子表，`props.field/columns/title` |
+| form-subtable | 子表（行内编辑），`props.field` 为数据键、`props.columns` 支持 `type`（input/number/date/switch/ref）与 `ref`（`模型.显示字段`，ref 列渲染引用下拉）、`props.title/subModelCode/foreignField/localField` 描述随主表保存的落库映射 |
 | 其他节点 | 委托页面设计器渲染器按通用规则渲染（card / tabs / text / alert / statistic 等） |
 
 ```ts
