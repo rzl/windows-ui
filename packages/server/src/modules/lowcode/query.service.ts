@@ -34,7 +34,7 @@ export function isSimpleCondition(condition: any): boolean {
 export function applyCondition(
   builder: Knex.QueryBuilder,
   condition: QueryCondition,
-  resolveField: (field: string) => string,
+  resolveField: (field: string, op?: string) => string,
   isRoot: boolean = true
 ) {
   if (isComplexCondition(condition)) {
@@ -57,13 +57,13 @@ export function applyCondition(
 function applySimpleCondition(
   builder: Knex.QueryBuilder,
   condition: QueryCondition,
-  resolveField: (field: string) => string,
+  resolveField: (field: string, op?: string) => string,
   isRoot: boolean
 ) {
   const { field, op = 'eq', value } = condition
   if (!field) return
 
-  const column = resolveField(field)
+  const column = resolveField(field, op)
 
   const apply = (qb: Knex.QueryBuilder) => {
     switch (op) {

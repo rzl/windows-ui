@@ -12,6 +12,7 @@ import * as externalDatasourceService from '../external-datasource/external-data
 import * as auditService from '../audit/audit.service'
 import { applyDataPermissionWhere, assertRowPermission as assertDataPermissionRow } from './data-permission.service'
 import { assertFieldWritable, filterHiddenFields, getFieldPermissionMap } from './field-permission.service'
+import * as formLayoutService from './form-layout.service'
 import * as pluginService from '../plugin/plugin.service'
 import * as relationService from './relation.service'
 import { rebuildTableWithoutColumns, rebuildTableWithColumnTypes, createSystemColumnIndexes, getTableColumns } from '../../utils/rebuildTable'
@@ -800,13 +801,14 @@ export async function dynamicList(req: AuthRequest, modelCode: string, query: an
   const expandRelSet = new Set(expands.map((e) => e.field.field_name))
 
   // 构建主查询，包含旧版 ref 关联字段显示值
+  // JOIN 对全部 ref 字段生效（关键字搜索/排序依赖），仅 _display 列按未展开字段输出
   const displayRefFields = refFields.filter((f: any) => !expandRelSet.has(f.field_name))
   const selectColumns = [`${model.table_name}.*`, ...displayRefFields.map((f: any) => `ref_${f.field_name}.${f.ref_display_field} as ${f.field_name}_display`)]
   const builder = db(model.table_name)
     .where(tenantWhere(req))
     .select(selectColumns)
 
-  for (const field of displayRefFields) {
+  for (const field of refFields) {
     const refModel = await getModelByCode(req, field.ref_model)
     builder.leftJoin(
       `${refModel.table_name} as ref_${field.field_name}`,
@@ -819,11 +821,12 @@ export async function dynamicList(req: AuthRequest, modelCode: string, query: an
   const currentUser = normalizeUser(user || req.user)
   await applyDataPermissionWhere(req, builder, modelCode, currentUser)
 
-  // 关键词模糊搜索
+  // 关键词模糊搜索（ref 字段只能搜索已 JOIN 的别名，被 expand 的字段不在 JOIN 内）
   if (keyword && fields.length) {
     const searchFields = fields
-      .filter((f: any) => ['string', 'text', 'textarea'].includes(f.type) || (f.type === 'ref' && f.ref_display_field))
-      .map((f: any) => f.type === 'ref' ? `ref_${f.field_name}.${f.ref_display_field}` : `${model.table_name}.${f.field_name}`)
+      .filter((f: any) => ['string', 'text', 'textarea'].includes(f.type))
+      .map((f: any) => `${model.table_name}.${f.field_name}`)
+      .concat(refFields.map((f: any) => `ref_${f.field_name}.${f.ref_display_field}`))
 
     if (searchFields.length) {
       builder.where((qb) => {
@@ -841,9 +844,10 @@ export async function dynamicList(req: AuthRequest, modelCode: string, query: an
   // 高级查询条件
   const parsedFilters = queryService.parseFilters(filters)
 
-  const resolveField = (f: string) => {
+  const resolveField = (f: string, op?: string) => {
     const refField = refFields.find((rf: any) => rf.field_name === f)
-    if (refField) return `ref_${f}.${refField.ref_display_field}`
+    // ref 字段仅在 like 类操作时走显示值别名；eq/ne/in 按原始外键值过滤（子表明细加载、下拉选中值）
+    if (refField && (!op || op === 'like' || op === 'notLike')) return `ref_${f}.${refField.ref_display_field}`
     return `${model.table_name}.${f}`
   }
 
@@ -974,11 +978,12 @@ export async function dynamicCreate(req: AuthRequest, modelCode: string, data: a
   await checkButtonPermission(req, modelCode, 'create', 'toolbar', user)
   const model = await getModelByCode(req, modelCode)
 
-  // 读取表单配置中的编码规则，为空字段自动生成编码
+  // 读取表单配置中的编码规则，为空字段自动生成编码（未在表单显示的字段不生成）
   const formConfig = await getFormConfig(req, model.id)
   if (formConfig?.fields) {
     for (const field of formConfig.fields) {
       if (!field.codingRule) continue
+      if (field.inForm === false) continue
       if (data[field.field] !== undefined && data[field.field] !== '' && data[field.field] !== null) continue
       data[field.field] = await generateCode(req, field.codingRule)
     }
@@ -1009,11 +1014,18 @@ export async function dynamicCreate(req: AuthRequest, modelCode: string, data: a
   const id = newId()
   await db(model.table_name).insert({ id, ...cleanData })
 
-  // 记录审计日志
   const createdRow = await db(model.table_name)
     .where(tenantWhere(req))
     .where({ id })
     .first()
+
+  // 按子表配置同步提交的明细行（布局子表或运行时默认子表）
+  const subConfigs = await getEffectiveSubtableConfigs(req, model, formConfig)
+  if (subConfigs.length) {
+    await syncSubtableRows(req, createdRow, subConfigs, data, user)
+  }
+
+  // 记录审计日志
   await auditService.logAudit(req, {
     modelCode,
     recordId: id,
@@ -1065,6 +1077,13 @@ export async function dynamicUpdate(req: AuthRequest, modelCode: string, id: str
     .where({ id })
     .first()
 
+  // 按子表配置同步提交的明细行（布局子表或运行时默认子表）
+  const formConfig = await getFormConfig(req, model.id)
+  const subConfigs = await getEffectiveSubtableConfigs(req, model, formConfig)
+  if (subConfigs.length) {
+    await syncSubtableRows(req, afterRow, subConfigs, data, user)
+  }
+
   await auditService.logAudit(req, {
     modelCode,
     recordId: id,
@@ -1090,6 +1109,9 @@ export async function dynamicDelete(req: AuthRequest, modelCode: string, id: str
     .where(tenantWhere(req))
     .where({ id })
     .del()
+
+  // 按表单布局子表配置级联删除子表明细
+  await cascadeDeleteSubtableRows(req, model, beforeRow)
 
   if (beforeRow) {
     await auditService.logAudit(req, {
@@ -1119,6 +1141,11 @@ export async function dynamicBatchDelete(req: AuthRequest, modelCode: string, id
     .where(tenantWhere(req))
     .whereIn('id', ids)
     .del()
+
+  // 批量删除同样按表单布局级联清理子表明细
+  for (const row of rows) {
+    await cascadeDeleteSubtableRows(req, model, row)
+  }
 
   for (const row of rows) {
     await auditService.logAudit(req, {
@@ -1435,6 +1462,176 @@ function parseBooleanValue(value: any): boolean {
     return v === '1' || v === '是' || v === 'yes' || v === 'true' || v === 'y'
   }
   return false
+}
+
+// ---------- 主子表同步 ----------
+
+interface SubtableConfig {
+  /** 表单模型中的数据键（formModel 上的数组字段名） */
+  field: string
+  /** 子模型编码 */
+  subModelCode: string
+  /** 子模型外键字段 */
+  foreignField: string
+  /** 主表关联字段（默认 id） */
+  localField: string
+}
+
+/**
+ * 从表单布局中提取子表配置，兼容两种布局形态：
+ * - 页面设计器节点树：{ components: [...] }，节点 type 为 form-subtable，配置在 props 上
+ * - 旧版 FormLayout：{ children: [...] }，节点 type 为 subtable，配置直接在节点上
+ */
+export function extractSubtableConfigs(layout: any): SubtableConfig[] {
+  const configs: SubtableConfig[] = []
+  const visit = (node: any) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+      return
+    }
+    if (node.type === 'form-subtable' || node.type === 'subtable') {
+      const props = node.props || node
+      if (props.field && props.subModelCode && props.foreignField) {
+        configs.push({
+          field: props.field,
+          subModelCode: props.subModelCode,
+          foreignField: props.foreignField,
+          localField: props.localField || 'id'
+        })
+      }
+    }
+    if (Array.isArray(node.children)) node.children.forEach(visit)
+  }
+  if (Array.isArray(layout?.components)) layout.components.forEach(visit)
+  else if (Array.isArray(layout?.children)) layout.children.forEach(visit)
+  return configs
+}
+
+/**
+ * 从 hasMany 关联推导默认子表配置：数据键取关系编码（与前端运行时默认布局的推导保持一致）。
+ */
+async function deriveSubtableConfigsFromRelations(req: AuthRequest, modelCode: string): Promise<SubtableConfig[]> {
+  const relations = await db('lowcode_model_relations')
+    .where(tenantWhere(req))
+    .where({ source_model: modelCode, relation_type: 'hasMany', status: 1 })
+  return relations.map((r: any) => ({
+    field: r.code,
+    subModelCode: r.target_model,
+    foreignField: r.target_field,
+    localField: r.source_field || 'id'
+  }))
+}
+
+/**
+ * 生效的子表配置：优先取布局中的子表节点；
+ * 没有时按表单配置的 useDefaultSubtable（默认开启）从 hasMany 关联推导运行时默认子表。
+ */
+async function getEffectiveSubtableConfigs(req: AuthRequest, model: any, formConfig: any): Promise<SubtableConfig[]> {
+  // 生效布局优先（布局已独立为 lowcode_form_layouts，单模型多布局单个生效）
+  const activeLayout = await formLayoutService.getActiveFormLayout(req, model.id)
+  if (activeLayout) {
+    const configs = extractSubtableConfigs(activeLayout.config)
+    if (configs.length) return configs
+  }
+  if (formConfig?.useDefaultSubtable === false) return []
+  return deriveSubtableConfigsFromRelations(req, model.code)
+}
+
+/**
+ * 按子表配置把提交数据中的数组行同步到子模型物理表。
+ * 同步策略：按行 id 增量同步——带已存在 id 的更新，无 id 的新增，
+ * 数据库中存在但未提交的行删除（以本次提交为准的全量同步）。
+ */
+async function syncSubtableRows(
+  req: AuthRequest,
+  mainRow: any,
+  configs: SubtableConfig[],
+  data: any,
+  user?: any
+) {
+  for (const cfg of configs) {
+    const rows = data[cfg.field]
+    if (!Array.isArray(rows)) continue
+
+    const subModel = await getModelByCode(req, cfg.subModelCode)
+    const subFieldNames = new Set(subModel.fields.filter((f: any) => f.status === 1).map((f: any) => f.field_name))
+    if (!subFieldNames.has(cfg.foreignField)) {
+      throw new AppError(`子表模型 ${cfg.subModelCode} 不存在外键字段 ${cfg.foreignField}`, 400)
+    }
+
+    const localValue = mainRow[cfg.localField] ?? mainRow.id
+    if (localValue === undefined || localValue === null) continue
+
+    const pluginFieldMap = await getPluginFieldMap(req)
+    const existingRows = await db(subModel.table_name)
+      .where(tenantWhere(req))
+      .where(cfg.foreignField, localValue)
+    const existingMap = new Map(existingRows.map((r: any) => [r.id, r]))
+    const keepIds = new Set<string>()
+
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object') continue
+      // 行 id 属保留字段，sanitizeData 会丢弃，需先取出用于增量匹配
+      const rowId: string | undefined = typeof raw.id === 'string' && raw.id ? raw.id : undefined
+      const clean = await sanitizeData(subModel.fields, raw, pluginFieldMap)
+      delete clean[cfg.foreignField]
+
+      // 全空行（只点了新增行未填写）不落库
+      const hasValue = Object.values(clean).some((v) => v !== null && v !== undefined && v !== '')
+      if (!hasValue) continue
+
+      if (rowId && existingMap.has(rowId)) {
+        keepIds.add(rowId)
+        await db(subModel.table_name)
+          .where(tenantWhere(req))
+          .where({ id: rowId })
+          .update({
+            ...clean,
+            update_time: db.fn.now(),
+            ...(user ? { update_by: user.id } : {})
+          })
+      } else {
+        const newRowId = newId()
+        keepIds.add(newRowId)
+        const insertData = setTenantId({
+          id: newRowId,
+          ...clean,
+          [cfg.foreignField]: localValue,
+          ...(user ? { create_by: user.id, update_by: user.id, dept_id: user.deptId || null } : {})
+        }, req)
+        await db(subModel.table_name).insert(insertData)
+      }
+    }
+
+    const removeIds = existingRows.filter((r: any) => !keepIds.has(r.id)).map((r: any) => r.id)
+    if (removeIds.length) {
+      await db(subModel.table_name)
+        .where(tenantWhere(req))
+        .whereIn('id', removeIds)
+        .del()
+    }
+  }
+}
+
+/** 删除主记录时按子表配置级联删除子表明细（布局子表或运行时默认子表） */
+async function cascadeDeleteSubtableRows(req: AuthRequest, model: any, mainRow: any) {
+  const formConfig = await getFormConfig(req, model.id)
+  const configs = await getEffectiveSubtableConfigs(req, model, formConfig)
+  for (const cfg of configs) {
+    const localValue = mainRow?.[cfg.localField] ?? mainRow?.id
+    if (localValue === undefined || localValue === null) continue
+    try {
+      const subModel = await getModelByCode(req, cfg.subModelCode)
+      await db(subModel.table_name)
+        .where(tenantWhere(req))
+        .where(cfg.foreignField, localValue)
+        .del()
+    } catch (error) {
+      // 子模型可能已被删除，此时无子表数据可清理，忽略即可
+      console.error(`级联删除子表 ${cfg.subModelCode} 失败`, error)
+    }
+  }
 }
 
 // ---------- 编码规则 ----------

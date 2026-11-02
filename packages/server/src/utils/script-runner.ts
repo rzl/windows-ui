@@ -35,8 +35,9 @@ export function checkSafeSql(sql: string) {
   if (!upper.startsWith('SELECT')) {
     throw new AppError('只允许执行 SELECT 查询', 400)
   }
-  const forbidden = ['INSERT', 'UPDATE', 'DELETE', 'DROP', 'ALTER', 'CREATE', 'TRUNCATE', 'EXEC', 'EXECUTE']
-  if (forbidden.some((k) => upper.includes(k))) {
+  // 单词边界匹配，避免误伤 create_time / update_time 等字段名
+  const forbidden = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|EXEC|EXECUTE)\b/
+  if (forbidden.test(upper)) {
     throw new AppError('SQL 包含非法关键字', 400)
   }
   checkForbiddenTables(sql)
@@ -164,8 +165,9 @@ async function runScriptInProcess(script: string, context: ScriptContext, timeou
     }
   })
 
+  // vm Script 顶层不允许 return，包装为表达式：async IIFE 的完成值是 Promise，由下方 await 解包
   const wrappedScript = `
-    return (async () => {
+    (async () => {
       "use strict";
       ${script}
     })()

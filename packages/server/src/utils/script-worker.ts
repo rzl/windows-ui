@@ -84,8 +84,9 @@ async function run() {
     }
   })
 
+  // vm Script 顶层不允许 return，包装为表达式：async IIFE 的完成值是 Promise，由 await 解包
   const wrappedScript = `
-    return (async () => {
+    (async () => {
       "use strict";
       ${job.script}
     })()

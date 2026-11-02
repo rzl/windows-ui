@@ -8,6 +8,7 @@ import * as fieldPermissionController from './field-permission.controller'
 import * as relationController from './relation.controller'
 import * as modelVersionController from './model-version.controller'
 import * as savedQueryController from './saved-query.controller'
+import * as formLayoutController from './form-layout.controller'
 
 const router: RouterType = Router()
 const upload = multer({ storage: multer.memoryStorage() })
@@ -81,6 +82,15 @@ router.get('/relations/:code/options', relationController.getRelationOptions)
 router.post('/relations', design, relationController.createRelation)
 router.put('/relations/:id', design, relationController.updateRelation)
 router.delete('/relations/:id', design, relationController.deleteRelation)
+
+// 表单布局（一模型多布局，单个生效）
+router.get('/form-layouts', formLayoutController.getFormLayouts)
+router.get('/form-layouts/active', formLayoutController.getActiveFormLayout)
+router.post('/form-layouts', design, formLayoutController.createFormLayout)
+router.put('/form-layouts/:id', design, formLayoutController.updateFormLayout)
+router.delete('/form-layouts/:id', design, formLayoutController.deleteFormLayout)
+router.post('/form-layouts/:id/activate', design, formLayoutController.activateFormLayout)
+router.post('/form-layouts/:id/copy', design, formLayoutController.copyFormLayout)
 
 // 常用查询
 router.get('/:modelCode/saved-queries', savedQueryController.getSavedQueries)

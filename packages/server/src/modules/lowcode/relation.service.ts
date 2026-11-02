@@ -212,7 +212,12 @@ export async function fillAllExpands(req: AuthRequest, rows: any[], expands: any
     if (isSingle) {
       const targetMap = new Map(targetRows.map((r) => [r[relation.target_field], r]))
       for (const row of rows) {
-        row[field.field_name] = targetMap.get(row[relation.source_field]) || null
+        const target = targetMap.get(row[relation.source_field]) || null
+        row[field.field_name] = target
+        // 同时生成 <field>_display，展开后仍可直接取显示值（与关联手册示例一致）
+        if (field.ref_display_field) {
+          row[`${field.field_name}_display`] = target?.[field.ref_display_field] ?? null
+        }
       }
     } else {
       const targetMap = new Map()
