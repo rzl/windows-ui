@@ -7,7 +7,7 @@
 //     因此渲染器的全部能力（静态组件 / 表单控件 / 图表 / iframe 嵌入 / 事件）均可在表单布局中使用。
 import { h, inject, provide, ref, type VNode } from 'vue'
 import RenderComponent from '../page-designer/render-component.vue'
-import { registerComponent } from '../page-designer/plugin-manager'
+import { registerComponent, getComponent } from '../page-designer/plugin-manager'
 import type { PageNode } from '../page-designer/types'
 import type { DynamicFieldRuntime } from './form-runtime'
 import { renderSubTableEditor } from './form-runtime'
@@ -29,6 +29,8 @@ export interface DynamicFormBridge {
   isMobile: () => boolean
   columns: () => number
   mobileColumns: () => number
+  /** 子表 ref 列的选项加载器（透传 dynamic-form 的 loadRefOptions） */
+  loadRefOptions?: (refModel: string, displayField: string, keyword: string) => Promise<{ label: string; value: any }[]>
 }
 
 const BRIDGE_KEY = 'wDynamicFormBridge'
@@ -99,7 +101,9 @@ const FormSubtableNode = {
         model: bridge.model,
         field: String(field),
         title: nodeProps.node.props?.title,
-        columns: nodeProps.node.props?.columns || []
+        flush: nodeProps.node.props?.flush === true,
+        columns: nodeProps.node.props?.columns || [],
+        loadRefOptions: bridge.loadRefOptions
       })
     }
   }
@@ -123,16 +127,16 @@ const PageNodeAny = {
   }
 }
 
-let formPageComponentsRegistered = false
-
 /**
- * 把表单专用节点注册为页面设计器插件组件（幂等，Map.set 覆盖式注册）。
+ * 把表单专用节点注册为页面设计器插件组件。
  * 注册后 render-component 的递归渲染在遇到这些类型时自动走桥接组件，
- * 布局树里的 card / tabs / 栅格嵌套因此可以互相包含。
- * 每次渲染前重断言：设计器关闭时会注销同名设计时组件，这里保证运行时注册始终可用。
+ * 布局树里的 collapse / tabs / 栅格嵌套因此可以互相包含。
+ * 按实际注册状态补注册：布局设计器关闭时会注销同名设计时组件，
+ * 嵌套在 collapse / card 内的子表依赖 render-component 的插件查找，
+ * 每次渲染前检测缺失立即补注册，否则会渲染成「未知组件」。
  */
 export function ensureFormPageComponents() {
-  if (formPageComponentsRegistered) return
+  if (getComponent('form-field') && getComponent('form-grid') && getComponent('form-subtable')) return
   registerComponent({
     type: 'form-field',
     label: '模型字段（表单布局）',
@@ -155,13 +159,6 @@ export function ensureFormPageComponents() {
     defaultNode: () => ({ type: 'form-subtable', props: { field: '', title: '子表', columns: [{ field: '', label: '' }] }, styles: {} }),
     render: ({ node }) => h(FormSubtableNode, { node })
   })
-  formPageComponentsRegistered = true
-}
-
-/** 注销运行时桥接注册（测试用；业务侧保持常驻即可） */
-export function unregisterFormPageComponents() {
-  formPageComponentsRegistered = false
-  // 类型注销由 plugin-manager.unregisterComponent 完成，这里仅复位幂等标记
 }
 
 /** 渲染 PageNode 组件树，返回根容器 VNode */

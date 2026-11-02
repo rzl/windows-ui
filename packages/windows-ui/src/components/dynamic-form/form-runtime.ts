@@ -53,24 +53,67 @@ export interface DynamicFieldRuntime {
   validate: () => Promise<boolean>
 }
 
-/**
- * 子表编辑器：绑定 model 中某个数组字段的增删行表格，
- * 供 legacy FormLayout 与 PageNode 两种布局引擎共用。
- */
-export function renderSubTableEditor(input: {
+/** 子表引用列的选项缓存（模块级响应式：加载完成后触发依赖它的渲染更新） */
+const subtableRefOptions = reactive<Record<string, { label: string; value: any }[]>>({})
+const subtableRefLoading = new Set<string>()
+
+export interface SubTableColumn {
+  field: string
+  label: string
+  width?: number
+  /** 单元格控件类型：input / number / date / switch / ref */
+  type?: string
+  /** type 为 ref 时的引用目标，格式：模型编码.显示字段，如 erp_product.name */
+  ref?: string
+}
+
+export interface SubTableEditorInput {
   model: Record<string, any>
   field: string
   title?: string
-  columns?: { field: string; label: string; width?: number }[]
-}): VNode {
+  columns?: SubTableColumn[]
+  /** ref 列选项加载器（由宿主注入，形如 dynamic-form 的 loadRefOptions） */
+  loadRefOptions?: (refModel: string, displayField: string, keyword: string) => Promise<{ label: string; value: any }[]>
+  /** 强制贴合模式（无卡片边框/标题条），如手风琴面板内的子表（标题由面板承载） */
+  flush?: boolean
+}
+
+function ensureSubtableRefOptions(
+  input: Pick<SubTableEditorInput, 'field' | 'loadRefOptions'>,
+  col: Pick<SubTableColumn, 'field' | 'type' | 'ref'>
+) {  if (col.type !== 'ref' || !col.ref || !input.loadRefOptions) return
+  const key = `${input.field}:${col.field}`
+  if (subtableRefOptions[key] || subtableRefLoading.has(key)) return
+  subtableRefLoading.add(key)
+  const [refModel, displayField = 'name'] = String(col.ref).split('.')
+  input.loadRefOptions(refModel, displayField, '')
+    .then((opts) => { subtableRefOptions[key] = opts || [] })
+    .catch(() => { subtableRefOptions[key] = [] })
+    .finally(() => subtableRefLoading.delete(key))
+}
+
+/**
+ * 子表编辑器：绑定 model 中某个数组字段的增删行表格，
+ * 供 legacy FormLayout 与 PageNode 两种布局引擎共用。
+ * 列按 type 渲染可编辑控件（input / number / date / switch / ref），行数据直接读写 model[field] 数组。
+ */
+export function renderSubTableEditor(input: SubTableEditorInput): VNode {
   const { model, field } = input
   if (!model[field]) model[field] = []
   const rows: any[] = Array.isArray(model[field]) ? model[field] : []
-  const columns = (input.columns || []).map((col) => ({
-    prop: col.field,
-    label: col.label,
-    width: col.width
-  }))
+  const columns = (input.columns || [])
+    .filter((col) => col.field)
+    .map((col) => ({
+      field: col.field,
+      prop: col.field,
+      label: col.label || col.field,
+      width: col.width,
+      controlType: col.type || 'input',
+      ref: col.ref
+    }))
+  // WTable 的列 type 是保留字段（selection/expand），传给它之前剥掉子表自定义键
+  const tableColumns = columns.map(({ prop, label, width }) => ({ prop, label, width }))
+  tableColumns.push({ prop: 'action', label: '操作', width: 80 })
 
   function addRow() {
     if (!Array.isArray(model[field])) model[field] = []
@@ -80,11 +123,49 @@ export function renderSubTableEditor(input: {
     model[field].splice(idx, 1)
   }
 
-  return h(WCard, { header: input.title || '子表', class: 'w-dynamic-form__subtable' }, () => [
-    h(WTable, { data: rows, columns }, {
-      action: ({ $index }: any) => h(WButton, { size: 'small', type: 'danger', onClick: () => removeRow($index) }, () => '删除')
-    }),
-    h(WButton, { type: 'primary', onClick: addRow }, () => '+ 新增行')
+  function renderCellControl(col: { field: string; prop: string; controlType: string; ref?: string }, row: Record<string, any>): VNode {
+    const common = {
+      modelValue: row[col.prop],
+      'onUpdate:modelValue': (v: any) => { row[col.prop] = v },
+      size: 'small'
+    }
+    switch (col.controlType) {
+      case 'number':
+        return h(WInputNumber, common)
+      case 'date':
+        return h(WDatePicker, common)
+      case 'switch':
+        return h(WSwitch, common)
+      case 'ref': {
+        ensureSubtableRefOptions(input, { field: col.field, type: col.controlType, ref: col.ref })
+        const options = subtableRefOptions[`${input.field}:${col.prop}`] || []
+        return h(WSelect, { ...common, options, filterable: true, clearable: true, placeholder: '请选择' })
+      }
+      default:
+        return h(WInput, common)
+    }
+  }
+
+  const slots: Record<string, (...args: any[]) => VNode> = {
+    action: ({ $index }: any) => h(WButton, { size: 'small', type: 'danger', onClick: () => removeRow($index) }, () => '删除')
+  }
+  for (const col of columns) {
+    slots[col.prop] = ({ row }: any) => renderCellControl(col, row)
+  }
+
+  // 未配置标题或显式 flush 时不渲染卡片头部与边框阴影（如放在标签页/折叠面板内）：
+  // 卡片与容器零间距贴合，由表格自身边框充当唯一分界线；独立使用（有标题）时保留卡片外观
+  const flush = input.flush === true || !input.title
+  return h(WCard, {
+    header: input.title || undefined,
+    padding: 0,
+    shadow: flush ? 'never' : 'always',
+    class: flush ? 'w-dynamic-form__subtable w-dynamic-form__subtable--flush' : 'w-dynamic-form__subtable'
+  }, () => [
+    h('div', { class: 'w-dynamic-form__subtable-toolbar' }, [
+      h(WButton, { type: 'primary', size: 'small', onClick: addRow }, () => '+ 新增行')
+    ]),
+    h(WTable, { data: rows, columns: tableColumns }, slots)
   ])
 }
 

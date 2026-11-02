@@ -25,7 +25,7 @@
               :size="controlSize"
               :model-value="getFieldValue(field)"
               :placeholder="field.placeholder || ''"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- 多行文本 -->
@@ -37,7 +37,7 @@
               :placeholder="field.placeholder || ''"
               type="textarea"
               :rows="field.rows || 3"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- 数字 -->
@@ -49,7 +49,7 @@
               :min="field.min"
               :max="field.max"
               :step="field.step"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- 滑块 -->
@@ -61,7 +61,7 @@
               :min="field.min"
               :max="field.max"
               :step="field.step"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- 下拉选择 -->
@@ -72,7 +72,7 @@
               :model-value="getFieldValue(field)"
               :options="field.options || []"
               :placeholder="field.placeholder || '请选择'"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- 开关 -->
@@ -81,7 +81,7 @@
               v-else-if="field.type === 'switch'"
               :size="controlSize"
               :model-value="!!getFieldValue(field)"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- 颜色选择 -->
@@ -90,7 +90,7 @@
               v-else-if="field.type === 'color'"
               :size="controlSize"
               :model-value="getFieldValue(field)"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- items 表格编辑 -->
@@ -99,7 +99,7 @@
               :model-value="getFieldValue(field) || []"
               :columns="field.columns"
               :size="controlSize"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- JSON / 选项 / 数组 -->
@@ -119,7 +119,7 @@
               v-else-if="field.type === 'dataSource'"
               :model-value="getFieldValue(field)"
               :size="controlSize"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
 
             <!-- 事件 -->
@@ -127,7 +127,7 @@
               v-else-if="field.type === 'events'"
               :model-value="getFieldValue(field)"
               :size="controlSize"
-              @update:model-value="(v: any) => setValue(field.key, v)"
+              @update:model-value="(v: any) => setFieldValue(field, v)"
             />
           </component>
         </div>
@@ -137,12 +137,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, inject, reactive } from 'vue'
 import DataSourceEditor from './data-source-editor.vue'
 import EventEditor from './event-editor.vue'
 import ItemsListEditor from './items-list-editor.vue'
-import { usePrefix, useGlobalSize } from '../../utils/prefix'
+import { DESIGNER_HOST_PROPERTY_RESOLVER } from './types'
 import type { PageNode, PropertySchemaField } from './types'
+import { usePrefix, useGlobalSize } from '../../utils/prefix'
 
 defineOptions({ name: 'WSchemaPropertyEditor' })
 
@@ -155,6 +156,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update', node: PageNode): void
 }>()
+
+// host 作用域的属性项由宿主解析器读写（key 语义由宿主定义，存储在节点之外）
+const hostResolver = inject<{ get: (node: PageNode, key: string) => any; set: (node: PageNode, key: string, value: any) => void } | null>(
+  DESIGNER_HOST_PROPERTY_RESOLVER,
+  null
+)
 
 const { withPrefix } = usePrefix()
 const globalSize = useGlobalSize()
@@ -227,6 +234,10 @@ function getValueByPath(node: PageNode, path: string): any {
 }
 
 function getFieldValue(field: PropertySchemaField): any {
+  if (field.scope === 'host') {
+    const value = hostResolver?.get(props.node, field.key)
+    return value === undefined && field.default !== undefined ? field.default : value
+  }
   const value = getValueByPath(props.node, field.key)
   if (value === undefined && field.default !== undefined) {
     return field.default
@@ -259,6 +270,15 @@ function setValueByPath(node: PageNode, path: string, value: any) {
 
 function setValue(path: string, value: any) {
   setValueByPath(props.node, path, value)
+}
+
+function setFieldValue(field: PropertySchemaField, value: any) {
+  if (field.scope === 'host') {
+    hostResolver?.set(props.node, field.key, value)
+    emit('update', props.node)
+    return
+  }
+  setValue(field.key, value)
 }
 
 function jsonGetValue(path: string): string {

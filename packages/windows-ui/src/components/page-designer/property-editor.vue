@@ -124,9 +124,10 @@ const typeLabel = computed(() => getTypeLabel(props.node.type))
 const pluginComponent = computed(() => getComponent(props.node.type))
 
 const componentSchema = computed<PropertySchemaField[]>(() => {
-  // 插件组件优先使用自身注册的 propertySchema
-  if (pluginComponent.value?.propertySchema) {
-    return pluginComponent.value.propertySchema as PropertySchemaField[]
+  // 插件组件优先使用自身注册的 propertySchema（支持按选中节点动态返回）
+  const schema = pluginComponent.value?.propertySchema
+  if (schema) {
+    return typeof schema === 'function' ? schema(props.node) : schema
   }
   const base = getPropertySchema(props.node.type) || []
   // chart 类型需要动态获取图表类型选项

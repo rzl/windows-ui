@@ -22,7 +22,9 @@ export interface PropertySchemaOption {
 export interface PropertySchemaColumn {
   key: string
   label: string
-  type?: 'input' | 'number'
+  type?: 'input' | 'number' | 'select'
+  /** type 为 select 时的候选项 */
+  options?: { label: string; value: any }[]
 }
 
 export interface PropertySchemaField {
@@ -32,6 +34,11 @@ export interface PropertySchemaField {
   key: string
   /** 显示名称 */
   label: string
+  /**
+   * 取值范围：node（默认，按 key 在节点上取值）| host（通过宿主解析器读写，key 语义由宿主定义，
+   * 用于配置存储在节点之外的组件，如表单布局的字段行为配置）
+   */
+  scope?: 'node' | 'host'
   /** 占位提示 */
   placeholder?: string
   /** 下拉选项 */
@@ -51,6 +58,14 @@ export interface PropertySchemaField {
   /** items 表格编辑列配置 */
   columns?: PropertySchemaColumn[]
 }
+
+/** 宿主属性解析器：host 作用域的属性项由宿主注入读写，设计器不关心其存储位置 */
+export interface DesignerHostPropertyResolver {
+  get(node: PageNode, key: string): any
+  set(node: PageNode, key: string, value: any): void
+}
+
+export const DESIGNER_HOST_PROPERTY_RESOLVER: string = 'wDesignerHostPropertyResolver'
 
 export interface PageNode {
   id: string
@@ -174,5 +189,6 @@ export interface PageComponentDefinition {
   isContainer?: boolean
   defaultNode: () => Omit<PageNode, 'id'>
   render: (ctx: { node: PageNode; pageCode?: string; dataValue?: any }) => VNode
-  propertySchema?: PropertySchemaField[]
+  /** 属性面板配置项：静态数组，或按选中节点动态返回（如根据绑定字段出不同的配置项） */
+  propertySchema?: PropertySchemaField[] | ((node: PageNode) => PropertySchemaField[])
 }

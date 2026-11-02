@@ -7,6 +7,7 @@ import WTabs from '../tabs/tabs.vue'
 import WTabPane from '../tabs/tab-pane.vue'
 import WAlert from '../alert/alert.vue'
 import WStatistic from '../statistic/statistic.vue'
+import { unregisterComponent, getComponent } from '../page-designer/plugin-manager'
 import type { PageNode } from '../page-designer/types'
 
 function node(partial: Partial<PageNode> & { type: string }): PageNode {
@@ -95,8 +96,42 @@ describe('DynamicForm PageNode 布局（页面设计器渲染器桥接）', () =
     expect(wrapper.text()).not.toContain('手机号')
   })
 
-  it('form-subtable 应支持增删行', async () => {
+  it('form-subtable 应支持增删行与行内编辑', async () => {
     const model = reactive<{ items: any[] }>({ items: [] })
+    const wrapper = mountForm({
+      model,
+      fields: [],
+      layout: {
+        components: [
+          node({ type: 'form-subtable', props: { field: 'items', title: '明细', columns: [{ field: 'sku', label: 'SKU' }, { field: 'qty', label: '数量', type: 'number' }] } })
+        ]
+      }
+    })
+    expect(wrapper.text()).toContain('明细')
+    const addBtn = wrapper.findAll('button').find((b) => b.text().includes('新增行'))
+    expect(addBtn).toBeTruthy()
+    await addBtn!.trigger('click')
+    expect(model.items.length).toBe(1)
+
+    // 行内单元格渲染可编辑控件，输入直接写回 model 数组
+    const inputs = wrapper.findAll('.w-dynamic-form__subtable input')
+    expect(inputs.length).toBeGreaterThanOrEqual(2)
+    await inputs[0].setValue('SKU-001')
+    await inputs[1].setValue('3')
+    expect(model.items[0].sku).toBe('SKU-001')
+    expect(model.items[0].qty).toBe(3)
+
+    const delBtn = wrapper.findAll('.w-dynamic-form__subtable button').find((b) => b.text().includes('删除'))
+    expect(delBtn).toBeTruthy()
+    await delBtn!.trigger('click')
+    expect(model.items.length).toBe(0)
+  })
+
+  it('布局设计器注销同名组件后，嵌套渲染应自动补注册', async () => {
+    // 模拟布局设计器关闭时注销设计时组件
+    unregisterComponent('form-subtable')
+    expect(getComponent('form-subtable')).toBeUndefined()
+    const model = reactive({ items: [] })
     const wrapper = mountForm({
       model,
       fields: [],
@@ -106,11 +141,12 @@ describe('DynamicForm PageNode 布局（页面设计器渲染器桥接）', () =
         ]
       }
     })
-    expect(wrapper.text()).toContain('明细')
+    await nextTick()
+    // 渲染时检测到缺失应立即补注册，而不是渲染成「未知组件」
+    expect(getComponent('form-subtable')).toBeTruthy()
+    expect(wrapper.text()).not.toContain('未知组件')
     const addBtn = wrapper.findAll('button').find((b) => b.text().includes('新增行'))
     expect(addBtn).toBeTruthy()
-    await addBtn!.trigger('click')
-    expect(model.items.length).toBe(1)
   })
 
   it('渲染器全部能力：内置展示组件应直接渲染', () => {

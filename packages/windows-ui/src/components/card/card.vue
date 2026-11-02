@@ -26,7 +26,9 @@ const props = defineProps({
   header: String,
   hover: Boolean,
   shadow: { type: String, default: 'always' },
-  size: { type: String, default: undefined }
+  size: { type: String, default: undefined },
+  // 自定义内容区内边距（数字按 px），不传保持 12px 默认值
+  padding: { type: [Number, String], default: undefined }
 })
 const globalSize = useGlobalSize()
 const size = computed(() => props.size || globalSize.value)
@@ -38,7 +40,11 @@ const cardStyle = computed(() => {
   return style
 })
 
-const bodyStyle = computed(() => ({ padding: '12px' }))
+const bodyStyle = computed(() => ({
+  padding: props.padding !== undefined
+    ? (typeof props.padding === 'number' ? `${props.padding}px` : props.padding)
+    : '12px'
+}))
 </script>
 
 <style scoped>

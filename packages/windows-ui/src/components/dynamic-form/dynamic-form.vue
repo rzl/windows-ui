@@ -87,7 +87,7 @@ export interface FormLayout {
   tabs?: { title: string; name: string; children: (FormLayout | string)[] }[]
   children?: (FormLayout | string)[]
   field?: string
-  columns?: { field: string; label: string; width?: number; type?: string }[]
+  columns?: { field: string; label: string; width?: number; type?: string; ref?: string }[]
   subModelCode?: string
   foreignField?: string
   localField?: string
@@ -151,7 +151,8 @@ provideDynamicFormBridge({
   model: props.model,
   isMobile: () => isMobile.value,
   columns: () => props.columns,
-  mobileColumns: () => props.mobileColumns
+  mobileColumns: () => props.mobileColumns,
+  loadRefOptions: props.loadRefOptions
 })
 provide('pageContext', createFormPageContext(props.model))
 
@@ -247,7 +248,8 @@ function renderLayoutNode(node: FormLayout | string): VNode | null {
       model: props.model,
       field: node.field,
       title: node.title,
-      columns: node.columns
+      columns: node.columns,
+      loadRefOptions: props.loadRefOptions
     })
   }
 
@@ -260,4 +262,15 @@ defineExpose({ validate: () => runtime.validate() })
 <style scoped>
 .w-dynamic-form { }
 .w-dynamic-form__error { color: var(--w-color-danger); font-size: var(--w-font-size-small); margin-top: 2px; }
+</style>
+<style>
+/* 子表卡片内容区已通过 WCard padding=0 贴合边框；「新增行」按钮在表格上方的工具条内右对齐；
+   标签页内的无标题子表（--flush）进一步去掉卡片边框，让表格边框与页签条直接相接。
+   scoped 样式覆盖不到 PageNode 布局的孙子层组件，故用 w-dynamic-form__ 命名空间的全局块 */
+.w-dynamic-form .w-dynamic-form__subtable .w-dynamic-form__subtable-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 8px 4px;
+}
+.w-dynamic-form .w-dynamic-form__subtable--flush { border: none; }
 </style>

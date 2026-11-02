@@ -382,9 +382,11 @@ export type {
   PageContext,
   PageComponentDefinition,
   PropertySchemaField,
+  DesignerHostPropertyResolver,
   ComponentGroup,
   ChartPluginDefinition
 } from './components/page-designer/types'
+export { DESIGNER_HOST_PROPERTY_RESOLVER } from './components/page-designer/types'
 
 export type { FormRule } from './components/form/form.vue'
 export type { DynamicField } from './components/dynamic-form/dynamic-form.vue'

@@ -15,7 +15,16 @@
         >
           <td v-for="col in columns" :key="col.key">
             <component
+              :is="selectTag"
+              v-if="col.type === 'select'"
+              :size="controlSize"
+              :model-value="item[col.key]"
+              :options="col.options || []"
+              @update:model-value="(v: any) => updateItem(index, col.key, v)"
+            />
+            <component
               :is="col.type === 'number' ? inputNumberTag : inputTag"
+              v-else
               :size="controlSize"
               :model-value="item[col.key]"
               @update:model-value="(v: any) => updateItem(index, col.key, v)"
@@ -76,6 +85,7 @@ const { withPrefix } = usePrefix()
 const globalSize = useGlobalSize()
 const inputTag = withPrefix('input')
 const inputNumberTag = withPrefix('input-number')
+const selectTag = withPrefix('select')
 const buttonTag = withPrefix('button')
 
 const controlSize = computed(() => props.size || globalSize.value)
