@@ -10,6 +10,8 @@ import {
   WCascader,
   WCard,
   WCheckbox,
+  WCollapse,
+  WCollapseItem,
   WDatePicker,
   WDateTimePicker,
   WInput,
@@ -97,7 +99,7 @@ function renderSubtablePreview(node: PageNode) {
   }))
   return h(WCard, { header: node.props?.title || '子表' }, () => [
     h(WTable, { data: [], columns, stripe: true, border: true }),
-    h('div', { class: 'w-fl-subtable-tip' }, `子表字段：${node.props?.field || '未绑定'}，运行时可在表格中增删行`)
+    h('div', { class: 'w-fl-subtable-tip' }, `子表键：${node.props?.field || '未绑定'}，运行时在表格中行内编辑并随主表保存`)
   ])
 }
 
@@ -129,6 +131,13 @@ function renderFormLayoutNode(node: PageNode): VNode {
         }
       })
     }
+    case 'collapse': {
+      return h(WCollapse, { accordion: node.props?.accordion }, () =>
+        (node.children || []).map((child: PageNode) =>
+          h(WCollapseItem, { key: child.id, name: child.id, title: child.props?.title }, () => renderFormLayoutNode(child))
+        )
+      )
+    }
     default:
       return h('div', { class: 'w-fl-field__missing' }, `该组件类型（${node.type}）在表单布局预览中不支持`)
   }
@@ -145,9 +154,23 @@ export function registerFormLayoutComponents() {
       styles: {}
     }),
     render: ({ node }) => renderFormLayoutNode(node),
-    propertySchema: [
-      { type: 'select', key: 'props.field', label: '绑定字段', options: fieldOptions(), placeholder: '请选择模型字段' }
-    ]
+    // 按绑定字段动态出属性项：基础绑定 + 字段行为配置（读写表单配置 fields，与表格视图共用数据）
+    propertySchema: (node: PageNode) => {
+      const base: PropertySchemaField[] = [
+        { type: 'select', key: 'props.field', label: '绑定字段', options: fieldOptions(), placeholder: '请选择模型字段' }
+      ]
+      const behavior = getFormLayoutDesignContext().behavior
+      const field = node.props?.field
+      if (!behavior || !field) return base
+      const options = behavior.options || {}
+      return [
+        ...base,
+        { type: 'select', key: 'type', label: '控件类型', scope: 'host', options: options.formTypes, group: '字段行为' },
+        { type: 'switch', key: 'required', label: '必填', scope: 'host', group: '字段行为' },
+        { type: 'select', key: 'validationRule', label: '校验规则', scope: 'host', options: options.validationRules, placeholder: '无', group: '字段行为' },
+        { type: 'select', key: 'codingRule', label: '编码规则', scope: 'host', options: options.codingRules, placeholder: '无', group: '字段行为' }
+      ]
+    }
   })
 
   registerComponent({
@@ -173,12 +196,12 @@ export function registerFormLayoutComponents() {
     category: 'form',
     defaultNode: () => ({
       type: 'form-subtable',
-      props: { field: '', title: '子表', columns: [{ field: '', label: '' }], subModelCode: '', foreignField: '', localField: '' },
+      props: { field: 'items', title: '子表', columns: [{ field: '', label: '' }], subModelCode: '', foreignField: '', localField: '' },
       styles: {}
     }),
     render: ({ node }) => renderFormLayoutNode(node),
     propertySchema: [
-      { type: 'select', key: 'props.field', label: '绑定字段', options: fieldOptions(), placeholder: '请选择模型字段' },
+      { type: 'input', key: 'props.field', label: '数据键', placeholder: '子表行在表单数据中的键名，如 items' },
       { type: 'input', key: 'props.title', label: '子表标题', default: '子表' },
       {
         type: 'items',
@@ -187,13 +210,26 @@ export function registerFormLayoutComponents() {
         columns: [
           { key: 'field', label: '字段名' },
           { key: 'label', label: '列标题' },
-          { key: 'width', label: '列宽', type: 'number' }
+          { key: 'width', label: '列宽', type: 'number' },
+          {
+            key: 'type',
+            label: '控件',
+            type: 'select',
+            options: [
+              { label: '文本', value: 'input' },
+              { label: '数字', value: 'number' },
+              { label: '日期', value: 'date' },
+              { label: '开关', value: 'switch' },
+              { label: '引用', value: 'ref' }
+            ]
+          },
+          { key: 'ref', label: '引用模型.字段' }
         ],
         default: []
       },
       { type: 'select', key: 'props.subModelCode', label: '关联模型', options: modelOptions() },
       { type: 'input', key: 'props.foreignField', label: '外键字段', placeholder: '子表模型的外键字段' },
-      { type: 'input', key: 'props.localField', label: '本地字段', placeholder: '主表的关联字段' }
+      { type: 'input', key: 'props.localField', label: '本地字段', placeholder: '默认 id' }
     ]
   })
 }

@@ -17,8 +17,9 @@
 </template>
 
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { onUnmounted, provide, ref, watch } from 'vue'
 import type { FormLayout, PageConfig, PageFormLayout } from '@windows-ui/core'
+import { DESIGNER_HOST_PROPERTY_RESOLVER } from '@windows-ui/core'
 import { toastWarning } from '@/utils/toast'
 import { setFormLayoutDesignContext } from './context'
 import type { FormLayoutFieldMeta } from './context'
@@ -33,6 +34,16 @@ const props = defineProps<{
   layout?: FormLayout | PageFormLayout
   formFields: FormLayoutFieldMeta[]
   models?: { label: string; value: string }[]
+  /** 字段行为配置读写（与表单设计表格共用同一份 fields 数据） */
+  behavior?: {
+    get(field: string, key: string): any
+    set(field: string, key: string, value: any): void
+    options?: {
+      formTypes?: { label: string; value: string }[]
+      validationRules?: { label: string; value: string }[]
+      codingRules?: { label: string; value: string }[]
+    }
+  }
 }>()
 
 const emit = defineEmits<{
@@ -44,11 +55,26 @@ const emit = defineEmits<{
 const renderKey = ref(0)
 const pageConfig = ref<PageConfig>({ components: [] })
 
+// host 作用域属性项的解析器：behavior.<key> 读写表单配置中的字段行为数据
+provide(DESIGNER_HOST_PROPERTY_RESOLVER, {
+  get(_node: any, key: string) {
+    const field = _node.props?.field
+    if (!field || !props.behavior) return undefined
+    return props.behavior.get(field, key)
+  },
+  set(_node: any, key: string, value: any) {
+    const field = _node.props?.field
+    if (!field || !props.behavior) return
+    props.behavior.set(field, key, value)
+  }
+})
+
 watch(() => props.visible, (visible) => {
   if (visible) {
     setFormLayoutDesignContext({
       formFields: props.formFields,
-      models: props.models || []
+      models: props.models || [],
+      behavior: props.behavior
     })
     registerFormLayoutComponents()
     pageConfig.value = {

@@ -17,6 +17,20 @@ export interface FormLayoutDesignContext {
   formFields: FormLayoutFieldMeta[]
   /** 可选关联模型（子表配置用） */
   models: { label: string; value: string }[]
+  /**
+   * 字段行为配置读写：behavior.get/set 直通表单配置 fields（与表单设计表格同一份数据），
+   * 供属性面板 host 作用域属性项使用（必填/控件类型/校验规则/编码规则等）。
+   */
+  behavior?: {
+    get(field: string, key: string): any
+    set(field: string, key: string, value: any): void
+    /** 行为配置下拉选项（控件类型/校验规则/编码规则） */
+    options?: {
+      formTypes?: { label: string; value: string }[]
+      validationRules?: { label: string; value: string }[]
+      codingRules?: { label: string; value: string }[]
+    }
+  }
 }
 
 let currentContext: FormLayoutDesignContext = { formFields: [], models: [] }

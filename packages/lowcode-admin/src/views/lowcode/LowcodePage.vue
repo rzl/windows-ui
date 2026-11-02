@@ -94,7 +94,7 @@
       </template>
     </w-crud-table>
 
-    <w-dialog v-model="dialogVisible" :title="dialogTitle" width="560">
+    <w-dialog v-model="dialogVisible" :title="dialogTitle" :width="dialogWidth">
       <w-dynamic-form
         ref="dynamicFormRef"
         :model="formModel"
@@ -150,6 +150,7 @@ import * as printApi from '@/api/print'
 import request from '@/api/request'
 import { useAuthStore } from '@/stores/auth'
 import { getFieldTypeMeta } from '@/utils/pluginManager'
+import { extractSubtableConfigs, buildDefaultLayout } from '@/utils/subtable'
 import { toastError, toastInfo, toastSuccess, toastWarning } from '@/utils/toast'
 import { confirmDialog } from '@/utils/confirm'
 
@@ -202,29 +203,38 @@ const printTemplateItems = computed(() => {
 
 const formFields = computed(() => {
   const fieldPermissions = permission.fieldPermissions || {}
-  return formConfig.fields.map((f: any) => {
-    const perm = fieldPermissions[f.field]
-    const fieldMeta = model.fields?.find((mf: any) => mf.field_name === f.field)
-    return {
-      prop: f.field,
-      label: f.label,
-      type: f.type || 'input',
-      required: f.required,
-      validationRule: f.validationRule,
-      dependsOn: f.dependsOn,
-      options: f.options,
-      refModel: f.refModel || fieldMeta?.ref_model,
-      refDisplayField: f.refDisplayField || fieldMeta?.ref_display_field,
-      refRelation: fieldMeta?.ref_relation,
-      disabled: perm && !perm.editable && perm.readable,
-      hidden: perm?.hidden
-    }
-  })
+  // 有布局时运行渲染只看布局节点；无布局的默认栅格按 inForm 过滤
+  return formConfig.fields
+    .filter((f: any) => f.inForm !== false)
+    .map((f: any) => {
+      const fieldMeta = model.fields?.find((mf: any) => mf.field_name === f.field)
+      const perm = fieldPermissions[f.field]
+      return {
+        prop: f.field,
+        label: f.label,
+        type: f.type || 'input',
+        required: f.required,
+        validationRule: f.validationRule,
+        dependsOn: f.dependsOn,
+        options: f.options,
+        refModel: f.refModel || fieldMeta?.ref_model,
+        refDisplayField: f.refDisplayField || fieldMeta?.ref_display_field,
+        refRelation: fieldMeta?.ref_relation,
+        disabled: perm && !perm.editable && perm.readable,
+        hidden: perm?.hidden
+      }
+    })
 })
 
 const formLayout = computed(() => formConfig.layout)
 
 const canAccess = computed(() => permission.dataScope !== 'none')
+
+// 布局含子表时加宽弹窗，保证明细表格可用
+const dialogWidth = computed(() => (extractSubtableConfigs(formConfig.layout).length ? 860 : 560))
+
+// 已成功加载/允许提交的子表数据键集合
+const subtableLoadedKeys = ref(new Set<string>())
 
 function hasActionPermission(action: string, type: 'toolbar' | 'rowAction') {
   const required = type === 'toolbar'
@@ -298,27 +308,40 @@ async function loadModel() {
   printTemplates.value = printData || []
   formConfig.fields = []
   tableConfig.fields = []
-
   if (data.forms?.length) {
     const saved = typeof data.forms[0].config === 'string'
       ? JSON.parse(data.forms[0].config)
       : data.forms[0].config
     formConfig.fields = saved.fields || []
-    // 表单布局：legacy FormLayout 与页面设计器 schema（components）均由 w-dynamic-form 内部分流渲染
-    formConfig.layout = saved.layout
+    // 生效布局（独立配置 lowcode_form_layouts，一模型多布局单个生效）
+    let activeLayout: any = null
+    try {
+      activeLayout = await lowcodeApi.getActiveFormLayout(data.id)
+    } catch (e) {
+      console.error('加载生效布局失败', e)
+    }
+    formConfig.layout = activeLayout?.config && Array.isArray(activeLayout.config.components) && activeLayout.config.components.length
+      ? activeLayout.config
+      : undefined
+    // 运行时默认子表（默认开启）：无生效布局时按 hasMany 关联自动生成子表区
+    if (!formConfig.layout && saved.useDefaultSubtable !== false) {
+      formConfig.layout = await buildDefaultSubtableLayout()
+    }
   } else {
-    // 默认使用全部字段
-    formConfig.fields = (data.fields || []).map((f: any) => ({
-      field: f.field_name,
-      label: f.display_name,
-      type: mapType(f.type),
-      required: f.required === 1,
-      validationRule: f.validation_rule || '',
-      options: f.options ? JSON.parse(f.options) : undefined,
-      refModel: f.ref_model,
-      refDisplayField: f.ref_display_field
-    }))
-  }
+      // 默认使用全部字段
+      formConfig.fields = (data.fields || []).map((f: any) => ({
+        field: f.field_name,
+        label: f.display_name,
+        type: mapType(f.type),
+        required: f.required === 1,
+        validationRule: f.validation_rule || '',
+        options: f.options ? JSON.parse(f.options) : undefined,
+        refModel: f.ref_model,
+        refDisplayField: f.ref_display_field
+      }))
+      // 无表单配置时默认子表同样开启
+      formConfig.layout = await buildDefaultSubtableLayout()
+    }
 
   if (data.tables?.length) {
     const saved = typeof data.tables[0].config === 'string'
@@ -342,6 +365,29 @@ async function loadModel() {
   await loadSavedQueries()
   await applyDefaultSavedQuery()
   await loadData()
+}
+
+/**
+ * 运行时默认子表：按当前模型的 hasMany 关联生成「字段栅格 + 子表」布局（不落库）。
+ * 数据键与后端 deriveSubtableConfigsFromRelations 一致（关系编码），保存链路才能对上。
+ */
+async function buildDefaultSubtableLayout() {
+  try {
+    const relations = await relationApi.getRelations({ sourceModel: modelCode.value, status: 1 })
+    const hasMany = (relations || []).filter((r: any) => r.relation_type === 'hasMany')
+    if (!hasMany.length) return undefined
+    const sources = await Promise.all(hasMany.map(async (rel: any) => ({
+      relation: rel,
+      subModel: await lowcodeApi.getModelByCode(rel.target_model)
+    })))
+    return buildDefaultLayout(
+      formConfig.fields.map((f: any) => ({ field: f.field, label: f.label })),
+      sources
+    )
+  } catch (e) {
+    console.error('生成运行时默认子表布局失败', e)
+    return undefined
+  }
 }
 
 async function loadDicts() {
@@ -415,25 +461,38 @@ function mapType(type: string) {
   return getFieldTypeMeta(type)?.formType || 'input'
 }
 
-function getExpandFields() {
-  const refFields = (model.fields || []).filter((f: any) => f.type === 'ref' && f.ref_relation)
-  return refFields.map((f: any) => f.field_name).join(',')
-}
-
 async function loadData() {
-  const params: any = { ...query }
-  const expand = getExpandFields()
-  if (expand) params.expand = expand
-  const result = await lowcodeApi.getDynamicList(modelCode.value, params)
+  // 列表不传 expand：ref 列显示值由后端 JOIN 生成 <field>_display，
+  // 且编辑弹窗直接复用列表行数据，expand 会把外键覆盖成对象导致回显与保存异常
+  const result = await lowcodeApi.getDynamicList(modelCode.value, { ...query })
   list.value = result.list
   total.value = result.total
 }
 
-function openDialog(row?: any) {
+async function openDialog(row?: any) {
   Object.keys(formModel).forEach((k) => delete formModel[k])
   dialogTitle.value = row ? '编辑' : '新增'
   if (row) {
     Object.assign(formModel, JSON.parse(JSON.stringify(row)))
+    // 表单布局配置了子表时，加载主记录下的明细行供行内编辑；
+    // 只有加载成功的子表才允许随保存提交，避免加载失败时以空数组覆盖已有明细
+    const subConfigs = extractSubtableConfigs(formConfig.layout)
+    subtableLoadedKeys.value = new Set(subConfigs.map((c) => c.field))
+    for (const cfg of subConfigs) {
+      const localValue = formModel[cfg.localField] ?? row.id
+      const filters = { logic: 'and', conditions: [{ field: cfg.foreignField, op: 'eq', value: localValue }] }
+      try {
+        const result = await lowcodeApi.getDynamicList(cfg.subModelCode, { page: 1, pageSize: 500, filters: JSON.stringify(filters) })
+        formModel[cfg.field] = (result.list || []).map((r: any) => JSON.parse(JSON.stringify(r)))
+      } catch (e) {
+        console.error(`加载子表 ${cfg.subModelCode} 明细失败`, e)
+        formModel[cfg.field] = []
+        subtableLoadedKeys.value.delete(cfg.field)
+      }
+    }
+  } else {
+    // 新增场景：空数组是安全初始值，直接允许提交
+    subtableLoadedKeys.value = new Set(extractSubtableConfigs(formConfig.layout).map((c) => c.field))
   }
   dialogVisible.value = true
 }
@@ -486,6 +545,10 @@ async function handleSave() {
   if (!valid) return
 
   const data = JSON.parse(JSON.stringify(formModel))
+  // 未成功加载的子表键不提交，后端跳过同步以保留已有明细
+  for (const cfg of extractSubtableConfigs(formConfig.layout)) {
+    if (!subtableLoadedKeys.value.has(cfg.field)) delete data[cfg.field]
+  }
   if (data.id) {
     await lowcodeApi.updateDynamic(modelCode.value, data.id, data)
   } else {

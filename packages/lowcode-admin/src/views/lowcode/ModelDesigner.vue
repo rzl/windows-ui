@@ -49,10 +49,15 @@
           <div class="toolbar">
             <template v-if="isAdmin">
               <w-button type="primary" size="small" @click="saveFormConfig">保存表单配置</w-button>
-              <w-button size="small" @click="layoutDesignerVisible = true">布局配置</w-button>
-              <w-button size="small" @click="openLayoutDialog">布局JSON</w-button>
+              <w-button size="small" @click="layoutListVisible = true">布局配置</w-button>
+              <w-button size="small" @click="openFormPreview">预览</w-button>
+              <span class="use-layout-toggle">
+                默认子表
+                <w-switch v-model="useDefaultSubtable" />
+              </span>
             </template>
-            <w-tag v-else type="warning">只读模式</w-tag>
+            <w-button v-else size="small" @click="openFormPreview">预览</w-button>
+            <w-tag v-if="!isAdmin" type="warning">只读模式</w-tag>
           </div>
           <w-table :data="fields" :columns="formDesignColumns" stripe border>
             <template #inForm="{ row }">
@@ -225,15 +230,24 @@
       </template>
     </w-dialog>
 
-    <!-- 布局配置弹窗 -->
-    <w-dialog v-model="layoutDialogVisible" title="表单布局配置（JSON）" width="600">
-      <w-input v-model="layoutText" type="textarea" :rows="16" placeholder='{"type":"tabs","tabs":[{"title":"基本信息","name":"base","children":["name","phone"]}]}' />
+    <!-- 表单预览弹窗：按运行时规则真实渲染（使用布局 / 默认子表 / 纯字段），数据不保存 -->
+    <w-dialog v-model="previewVisible" title="表单预览" :width="previewWidth">
+      <w-dynamic-form
+        :model="previewModel"
+        :fields="previewFieldList"
+        :columns="2"
+        :layout="previewLayout"
+        :load-ref-options="previewLoadRefOptions"
+      />
       <template #footer>
-        <w-button @click="layoutDialogVisible = false">取消</w-button>
-        <w-button type="primary" @click="saveLayoutConfig">保存</w-button>
+        <div class="preview-footer">
+          <span class="preview-hint">预览数据仅用于查看效果，不会被保存</span>
+          <w-button @click="previewVisible = false">关闭</w-button>
+        </div>
       </template>
     </w-dialog>
 
+    <!-- 布局配置弹窗 -->
     <!-- 动态选项配置弹窗 -->
     <w-dialog v-model="optionDialogVisible" title="动态选项配置" width="480">
       <w-form :model="optionForm">
@@ -278,13 +292,15 @@
       </template>
     </w-dialog>
 
-    <!-- 表单布局可视化设计器 -->
-    <form-layout-designer-dialog
-      v-model:visible="layoutDesignerVisible"
-      :layout="formConfig.layout"
+    <!-- 布局配置列表弹窗：一模型多布局，单个生效 -->
+    <form-layout-list-dialog
+      v-model:visible="layoutListVisible"
+      :model-id="modelId"
+      :model-code="model.code"
       :form-fields="formFieldsMeta"
       :models="modelOptionsForLayout"
-      @save="handleLayoutDesignerSave"
+      :behavior="layoutBehavior"
+      @active-changed="refreshActiveLayout"
     />
 
     <!-- 联动规则配置弹窗 -->
@@ -307,10 +323,11 @@ import * as externalDatasourceApi from '@/api/external-datasource'
 import * as relationApi from '@/api/relation'
 import { useAuthStore } from '@/stores/auth'
 import { getFieldTypeOptions, getFieldTypeMeta, mapFieldTypeToFormType } from '@/utils/pluginManager'
+import { buildDefaultLayout, collectFormFieldNames, extractSubtableConfigs } from '@/utils/subtable'
 import RelationPanel from '@/components/model-designer/RelationPanel.vue'
 import ModelVersionPanel from './ModelVersionPanel.vue'
 import LinkageRuleDialog from '@/components/model-designer/LinkageRuleDialog.vue'
-import FormLayoutDesignerDialog from '@/components/form-layout-designer/FormLayoutDesignerDialog.vue'
+import FormLayoutListDialog from '@/views/lowcode/FormLayoutListDialog.vue'
 import type { FormLayoutFieldMeta } from '@/components/form-layout-designer/context'
 import { toastError, toastSuccess, toastWarning } from '@/utils/toast'
 import { confirmDialog } from '@/utils/confirm'
@@ -342,9 +359,82 @@ const relations = ref<any[]>([])
 const fieldDialogVisible = ref(false)
 const fieldForm = reactive<any>({})
 const optionDialogVisible = ref(false)
-const layoutDialogVisible = ref(false)
-const layoutDesignerVisible = ref(false)
-const layoutText = ref('')
+const layoutListVisible = ref(false)
+// 运行时默认子表（默认开启）：无生效布局时按 hasMany 关联自动渲染子表并随保存同步
+const useDefaultSubtable = ref(true)
+// 生效布局（独立配置 lowcode_form_layouts，一模型多布局单个生效）
+const activeLayout = ref<any>(null)
+
+// ---------- 表单预览 ----------
+const previewVisible = ref(false)
+const previewModel = reactive<any>({})
+const previewFieldList = ref<any[]>([])
+const previewLayout = ref<any>(undefined)
+
+const previewWidth = computed(() =>
+  extractSubtableConfigs(previewLayout.value).length ? 860 : 560
+)
+
+/** 运行时默认子表布局（与 LowcodePage 的运行时推导一致：数据键 = 关系编码） */
+async function buildRuntimeDefaultLayout() {
+  const children = (relations.value || []).filter(
+    (r: any) => r.source_model === model.code && r.relation_type === 'hasMany' && r.status === 1
+  )
+  if (!children.length) return undefined
+  const sources = []
+  for (const rel of children) {
+    sources.push({ relation: rel, subModel: await lowcodeApi.getModelByCode(rel.target_model) })
+  }
+  return buildDefaultLayout(
+    previewFieldList.value.map((f: any) => ({ field: f.prop, label: f.label })),
+    sources
+  )
+}
+
+async function openFormPreview() {
+  Object.keys(previewModel).forEach((k) => delete previewModel[k])
+  // 字段：优先表单配置，无配置时取全部模型字段（与运行页回退逻辑一致）
+  const cfgFields = formConfig.fields.length
+    ? formConfig.fields
+    : fields.value.map((f: any) => ({
+        field: f.field_name,
+        label: f.display_name,
+        type: mapFieldTypeToFormType(f.type),
+        required: f.required === 1
+      }))
+  previewFieldList.value = cfgFields.map((f: any) => {
+    const meta = fields.value.find((mf: any) => mf.field_name === f.field)
+    return {
+      prop: f.field,
+      label: f.label,
+      type: f.type || 'input',
+      required: f.required,
+      options: f.options,
+      refModel: f.refModel || meta?.ref_model,
+      refDisplayField: f.refDisplayField || meta?.ref_display_field
+    }
+  })
+  // 布局：存在生效布局 → 按生效布局渲染；否则默认子表开启 → 运行时默认布局；否则默认两列栅格
+  if (activeLayout.value?.config) {
+    previewLayout.value = activeLayout.value.config
+  } else if (useDefaultSubtable.value) {
+    previewLayout.value = await buildRuntimeDefaultLayout()
+  } else {
+    previewLayout.value = undefined
+  }
+  previewVisible.value = true
+}
+
+async function previewLoadRefOptions(refModelCode: string, displayField: string, keyword: string, relationCode?: string) {
+  if (relationCode) {
+    const result = await relationApi.getRelationOptions(relationCode, { page: 1, pageSize: 50, keyword })
+    const meta = fields.value.find((f: any) => f.ref_relation === relationCode)
+    const display = meta?.ref_display_field || displayField || 'name'
+    return (result.list || []).map((row: any) => ({ label: row[display] || `ID:${row.id}`, value: row.id }))
+  }
+  const result = await lowcodeApi.getDynamicList(refModelCode, { page: 1, pageSize: 50, keyword })
+  return (result.list || []).map((row: any) => ({ label: row[displayField] || `ID:${row.id}`, value: row.id }))
+}
 const linkageRuleDialogVisible = ref(false)
 const currentLinkageField = ref('')
 const linkageRuleForm = reactive<any>({ rules: [] })
@@ -455,6 +545,25 @@ const formTypeOptions = [
   { label: '级联选择', value: 'cascader' },
   { label: '富文本', value: 'rich-text' }
 ]
+
+// 字段行为配置读写：布局设计器属性面板与表单设计表格共用 formConfigMap 这一份数据
+const layoutBehavior = {
+  get: (field: string, key: string) => formConfigMap[field]?.[key],
+  set: (field: string, key: string, value: any) => {
+    if (formConfigMap[field]) formConfigMap[field][key] = value
+  },
+  options: {
+    get formTypes() {
+      return formTypeOptions
+    },
+    get validationRules() {
+      return validationRuleOptions.value
+    },
+    get codingRules() {
+      return codingRuleOptions.value
+    }
+  }
+}
 
 /** 表单布局设计器上下文：当前模型的表单字段元数据 */
 const formFieldsMeta = computed<FormLayoutFieldMeta[]>(() =>
@@ -658,11 +767,15 @@ async function loadData() {
       ? JSON.parse(data.forms[0].config)
       : data.forms[0].config
     formConfig.fields = saved.fields || []
-    formConfig.layout = saved.layout
+    // 运行时默认子表开关（默认开启）
+    useDefaultSubtable.value = saved.useDefaultSubtable !== false
     formConfig.fields.forEach((f: any) => {
       formConfigMap[f.field] = f
     })
+  } else {
+    useDefaultSubtable.value = true
   }
+  await refreshActiveLayout()
   if (data.tables?.length) {
     const saved = typeof data.tables[0].config === 'string'
       ? JSON.parse(data.tables[0].config)
@@ -907,9 +1020,14 @@ function checkDesignPermission() {
 
 async function saveFormConfig() {
   if (!checkDesignPermission()) return
+  // 存在生效布局时，"表单显示"由布局节点推导（画布上有 = 显示）；无布局时以勾选为准
+  const layoutFieldNames = activeLayout.value?.config ? collectFormFieldNames(activeLayout.value.config) : null
   const configFields = fields.value
     .map((f) => {
       const config = { ...formConfigMap[f.field_name] }
+      if (layoutFieldNames) {
+        config.inForm = layoutFieldNames.has(f.field_name)
+      }
       if (!config.dependsOn || !config.dependsOn.field) {
         delete config.dependsOn
       }
@@ -928,35 +1046,25 @@ async function saveFormConfig() {
       }
       return config
     })
-    .filter((f) => f && f.inForm)
-  const config: any = { fields: configFields }
-  if (formConfig.layout) config.layout = formConfig.layout
+  // 保存全部字段（含未显示的），行为配置不再因取消"表单显示"而丢失；布局独立存储，不再写入表单配置
+  const config: any = { fields: configFields, useDefaultSubtable: useDefaultSubtable.value }
   await lowcodeApi.saveForm({
     modelId,
     name: '默认表单',
     config,
     status: 1
   })
-  toastSuccess('表单配置已保存')
+  // 同步回本地状态，表格勾选状态与推导结果一致
+  formConfig.fields = configFields
+  toastSuccess(layoutFieldNames ? '表单配置已保存（表单显示已按布局推导）' : '表单配置已保存')
 }
 
-function openLayoutDialog() {
-  layoutText.value = formConfig.layout ? JSON.stringify(formConfig.layout, null, 2) : ''
-  layoutDialogVisible.value = true
-}
-
-async function handleLayoutDesignerSave(layout: any) {
-  formConfig.layout = layout
-  await saveFormConfig()
-}
-
-function saveLayoutConfig() {
+/** 刷新生效布局（布局列表弹窗变更后回调，供预览与 inForm 推导使用） */
+async function refreshActiveLayout() {
   try {
-    const layout = layoutText.value ? JSON.parse(layoutText.value) : undefined
-    formConfig.layout = layout
-    layoutDialogVisible.value = false
+    activeLayout.value = await lowcodeApi.getActiveFormLayout(modelId)
   } catch {
-    toastError('JSON 格式错误')
+    activeLayout.value = null
   }
 }
 
@@ -1012,6 +1120,9 @@ async function saveTableConfig() {
 
 <style scoped>
 .designer-page { padding: 8px; }
-.toolbar { margin-bottom: 12px; display: flex; gap: 8px; }
+.toolbar { margin-bottom: 12px; display: flex; gap: 8px; align-items: center; }
+.use-layout-toggle { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 12px; color: var(--w-text-color-regular); }
+.preview-footer { display: flex; align-items: center; justify-content: space-between; }
+.preview-hint { font-size: 12px; color: var(--w-text-color-secondary); }
 .model-setting { margin-bottom: 12px; padding: 8px; background: #f8f8f5; border: 1px solid #d4d0c8; border-radius: 4px; }
 </style>

@@ -264,3 +264,43 @@ export function deleteSavedQuery(modelCode: string, id: string) {
 export function setDefaultSavedQuery(modelCode: string, id: string) {
   return request.post(`/lowcode/${modelCode}/saved-queries/${id}/default`)
 }
+
+// ---------- 表单布局（一模型多布局，单个生效） ----------
+
+export interface FormLayoutRow {
+  id: string
+  modelId: string
+  name: string
+  config: { components: any[] }
+  isActive: number
+  createTime?: string
+  updateTime?: string
+}
+
+export function getFormLayouts(modelId: string) {
+  return request.get('/lowcode/form-layouts', { params: { modelId } })
+}
+
+export function getActiveFormLayout(modelId: string) {
+  return request.get('/lowcode/form-layouts/active', { params: { modelId } })
+}
+
+export function createFormLayout(data: { modelId: string; name?: string; config: any; isActive?: boolean }) {
+  return request.post('/lowcode/form-layouts', data)
+}
+
+export function updateFormLayout(id: string, data: { name?: string; config?: any }) {
+  return request.put(`/lowcode/form-layouts/${id}`, data)
+}
+
+export function deleteFormLayout(id: string) {
+  return request.delete(`/lowcode/form-layouts/${id}`)
+}
+
+export function activateFormLayout(id: string) {
+  return request.post(`/lowcode/form-layouts/${id}/activate`)
+}
+
+export function copyFormLayout(id: string) {
+  return request.post(`/lowcode/form-layouts/${id}/copy`)
+}
