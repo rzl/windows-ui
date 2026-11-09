@@ -13,6 +13,7 @@ import * as auditService from '../audit/audit.service'
 import { applyDataPermissionWhere, assertRowPermission as assertDataPermissionRow } from './data-permission.service'
 import { assertFieldWritable, filterHiddenFields, getFieldPermissionMap } from './field-permission.service'
 import * as formLayoutService from './form-layout.service'
+import { logger } from '../../utils/logger'
 import * as pluginService from '../plugin/plugin.service'
 import * as relationService from './relation.service'
 import { rebuildTableWithoutColumns, rebuildTableWithColumnTypes, createSystemColumnIndexes, getTableColumns } from '../../utils/rebuildTable'
@@ -1012,7 +1013,15 @@ export async function dynamicCreate(req: AuthRequest, modelCode: string, data: a
   }
   setDynamicTenantId(req, cleanData)
   const id = newId()
-  await db(model.table_name).insert({ id, ...cleanData })
+  try {
+    await db(model.table_name).insert({ id, ...cleanData })
+  } catch (error: any) {
+    // 唯一约束冲突（如一对一外键重复）转为可读提示
+    if (/UNIQUE constraint failed/i.test(String(error?.message))) {
+      throw new AppError('保存失败：违反唯一约束，相同记录已存在', 400)
+    }
+    throw error
+  }
 
   const createdRow = await db(model.table_name)
     .where(tenantWhere(req))
@@ -1475,6 +1484,8 @@ interface SubtableConfig {
   foreignField: string
   /** 主表关联字段（默认 id） */
   localField: string
+  /** 形态：list 子表（默认）/ one 一对一（对象单行，按外键 upsert，清空即删除） */
+  mode?: 'list' | 'one'
 }
 
 /**
@@ -1490,14 +1501,15 @@ export function extractSubtableConfigs(layout: any): SubtableConfig[] {
       node.forEach(visit)
       return
     }
-    if (node.type === 'form-subtable' || node.type === 'subtable') {
+    if (node.type === 'form-subtable' || node.type === 'subtable' || node.type === 'form-one') {
       const props = node.props || node
       if (props.field && props.subModelCode && props.foreignField) {
         configs.push({
           field: props.field,
           subModelCode: props.subModelCode,
           foreignField: props.foreignField,
-          localField: props.localField || 'id'
+          localField: props.localField || 'id',
+          mode: node.type === 'form-one' ? 'one' : 'list'
         })
       }
     }
@@ -1539,6 +1551,70 @@ async function getEffectiveSubtableConfigs(req: AuthRequest, model: any, formCon
 }
 
 /**
+ * 一对一同步：data[field] 为从表行对象（非数组），mainRowValue 由调用方传入主记录行。
+ * 对象含有效值 → 按外键 upsert（存在则更新，否则插入）；对象全空/缺失 → 删除该外键行。
+ * 依赖从表外键唯一索引保证一对一。
+ */
+async function syncOneToOneRow(req: AuthRequest, cfg: SubtableConfig, row: any, mainRow: any, user?: any) {
+  const subModel = await getModelByCode(req, cfg.subModelCode)
+  const subFieldNames = new Set(subModel.fields.filter((f: any) => f.status === 1).map((f: any) => f.field_name))
+  if (!subFieldNames.has(cfg.foreignField)) {
+    throw new AppError(`子表模型 ${cfg.subModelCode} 不存在外键字段 ${cfg.foreignField}`, 400)
+  }
+  const localValue = mainRow[cfg.localField] ?? mainRow.id
+  if (localValue === undefined || localValue === null) return
+
+  const pluginFieldMap = await getPluginFieldMap(req)
+  const raw = row && typeof row === 'object' && !Array.isArray(row) ? row : {}
+  const clean = await sanitizeData(subModel.fields, raw, pluginFieldMap)
+  delete clean[cfg.foreignField]
+  const hasValue = Object.values(clean).some((v) => v !== null && v !== undefined && v !== '')
+
+  const existing = await db(subModel.table_name)
+    .where(tenantWhere(req))
+    .where(cfg.foreignField, localValue)
+    .first()
+
+  if (!hasValue) {
+    // 全空/缺失 → 删除从表行（与子表"清空即删除"语义一致）
+    if (existing) {
+      await db(subModel.table_name)
+        .where(tenantWhere(req))
+        .where({ id: existing.id })
+        .del()
+    }
+    return
+  }
+
+  const payload: any = {
+    ...clean,
+    update_time: db.fn.now()
+  }
+  if (user) payload.update_by = user.id
+
+  if (existing) {
+    await db(subModel.table_name)
+      .where(tenantWhere(req))
+      .where({ id: existing.id })
+      .update(payload)
+    return
+  }
+
+  const newRowId = newId()
+  await db(subModel.table_name).insert(
+    setTenantId(
+      {
+        id: newRowId,
+        ...clean,
+        [cfg.foreignField]: localValue,
+        ...(user ? { create_by: user.id, update_by: user.id, dept_id: user.deptId || null } : {})
+      },
+      req
+    )
+  )
+}
+
+/**
  * 按子表配置把提交数据中的数组行同步到子模型物理表。
  * 同步策略：按行 id 增量同步——带已存在 id 的更新，无 id 的新增，
  * 数据库中存在但未提交的行删除（以本次提交为准的全量同步）。
@@ -1551,6 +1627,13 @@ async function syncSubtableRows(
   user?: any
 ) {
   for (const cfg of configs) {
+    if (cfg.mode === 'one') {
+      // 键缺失（如前端加载失败保护剥离）时跳过，保留已有数据；显式对象才执行 upsert/删除
+      if (data[cfg.field] !== undefined) {
+        await syncOneToOneRow(req, cfg, data[cfg.field], mainRow, user)
+      }
+      continue
+    }
     const rows = data[cfg.field]
     if (!Array.isArray(rows)) continue
 
@@ -1569,6 +1652,7 @@ async function syncSubtableRows(
       .where(cfg.foreignField, localValue)
     const existingMap = new Map(existingRows.map((r: any) => [r.id, r]))
     const keepIds = new Set<string>()
+    const toInsert: any[] = []
 
     for (const raw of rows) {
       if (!raw || typeof raw !== 'object') continue
@@ -1592,24 +1676,37 @@ async function syncSubtableRows(
             ...(user ? { update_by: user.id } : {})
           })
       } else {
-        const newRowId = newId()
-        keepIds.add(newRowId)
-        const insertData = setTenantId({
-          id: newRowId,
-          ...clean,
-          [cfg.foreignField]: localValue,
-          ...(user ? { create_by: user.id, update_by: user.id, dept_id: user.deptId || null } : {})
-        }, req)
-        await db(subModel.table_name).insert(insertData)
+        toInsert.push(clean)
       }
     }
 
+    // 先删旧行再插新行：兼容外键唯一索引的一对一子表（需先释放外键槽位）
     const removeIds = existingRows.filter((r: any) => !keepIds.has(r.id)).map((r: any) => r.id)
     if (removeIds.length) {
       await db(subModel.table_name)
         .where(tenantWhere(req))
         .whereIn('id', removeIds)
         .del()
+    }
+
+    for (const clean of toInsert) {
+      const newRowId = newId()
+      keepIds.add(newRowId)
+      const insertData = setTenantId({
+        id: newRowId,
+        ...clean,
+        [cfg.foreignField]: localValue,
+        ...(user ? { create_by: user.id, update_by: user.id, dept_id: user.deptId || null } : {})
+      }, req)
+      try {
+        await db(subModel.table_name).insert(insertData)
+      } catch (error: any) {
+        // 外键唯一索引（一对一）冲突时给出可读提示
+        if (/UNIQUE constraint failed/i.test(String(error?.message))) {
+          throw new AppError('保存失败：子表数据违反唯一约束（一条记录仅允许一行），请检查后重试', 400)
+        }
+        throw error
+      }
     }
   }
 }
