@@ -169,6 +169,76 @@ export function renderSubTableEditor(input: SubTableEditorInput): VNode {
   ])
 }
 
+/** 一对一字段控件与子表列控件共用渲染（含 ref 列的选项缓存） */
+function renderSharedControl(
+  col: { field: string; controlType: string; ref?: string },
+  value: any,
+  onInput: (v: any) => void,
+  input: Pick<SubTableEditorInput, 'field' | 'loadRefOptions'>,
+  size: 'small' | 'default' = 'small'
+): VNode {
+  const common = {
+    modelValue: value,
+    'onUpdate:modelValue': onInput,
+    size
+  }
+  switch (col.controlType) {
+    case 'number':
+      return h(WInputNumber, common)
+    case 'date':
+      return h(WDatePicker, common)
+    case 'switch':
+      return h(WSwitch, common)
+    case 'ref': {
+      ensureSubtableRefOptions(input, { field: col.field, type: col.controlType, ref: col.ref })
+      const options = subtableRefOptions[`${input.field}:${col.field}`] || []
+      return h(WSelect, { ...common, options, filterable: true, clearable: true, placeholder: '请选择' })
+    }
+    default:
+      return h(WInput, common)
+  }
+}
+
+/**
+ * 一对一表单编辑器：以表单项形式直接编辑一对一从表字段（非表格形态）。
+ * 数据按对象存取：model[field] 为从表行字段对象（一行），保存时由宿主按外键 upsert（清空即删除）。
+ */
+export function renderOneToOneEditor(input: {
+  model: Record<string, any>
+  field: string
+  title?: string
+  columns?: SubTableColumn[]
+  loadRefOptions?: SubTableEditorInput['loadRefOptions']
+  /** 强制贴合模式（无卡片边框/标题条），标题由页签等容器承载 */
+  flush?: boolean
+}): VNode {
+  const { model, field } = input
+  if (!model[field] || typeof model[field] !== 'object' || Array.isArray(model[field])) model[field] = {}
+  const row: Record<string, any> = model[field]
+  const columns = (input.columns || []).filter((col) => col.field)
+
+  const items = columns.map((col) =>
+    h(WFormItem, { key: col.field, label: col.label || col.field }, () => [
+      renderSharedControl(
+        { field: col.field, controlType: col.type || 'input', ref: col.ref },
+        row[col.field],
+        (v) => { row[col.field] = v },
+        input,
+        'default'
+      )
+    ])
+  )
+
+  // 未配置标题时不渲染卡片头部与边框（如放在标签页内，标题由页签承载）
+  const flush = input.flush === true || !input.title
+  return h(WCard, {
+    header: input.title || undefined,
+    padding: 12,
+    shadow: flush ? 'never' : 'always',
+    class: flush ? 'w-dynamic-form__one w-dynamic-form__one--flush' : 'w-dynamic-form__one'
+  }, () => [h('div', { class: 'w-dynamic-form__one-grid' }, items)])
+}
+
 /**
  * 创建字段运行时。必须在组件 setup 内同步调用（内部注册了侦听器与生命周期钩子）。
  * @param props 表单 props（取其响应式字段）

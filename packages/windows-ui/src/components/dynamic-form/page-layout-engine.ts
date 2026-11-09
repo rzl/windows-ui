@@ -10,7 +10,7 @@ import RenderComponent from '../page-designer/render-component.vue'
 import { registerComponent, getComponent } from '../page-designer/plugin-manager'
 import type { PageNode } from '../page-designer/types'
 import type { DynamicFieldRuntime } from './form-runtime'
-import { renderSubTableEditor } from './form-runtime'
+import { renderOneToOneEditor, renderSubTableEditor } from './form-runtime'
 
 /** 页面设计器形态的表单布局（与 legacy FormLayout 通过 components 字段区分） */
 export interface PageFormLayout {
@@ -109,6 +109,28 @@ const FormSubtableNode = {
   }
 }
 
+/** 一对一表单节点：以表单项形式直接编辑一对一从表字段 */
+const FormOneNode = {
+  name: 'WFormPageOneNode',
+  props: { node: { type: Object as () => PageNode, required: true } },
+  setup(nodeProps: { node: PageNode }) {
+    return () => {
+      const bridge = useBridge()
+      const field = nodeProps.node.props?.field
+      if (!bridge || !field) {
+        return h('div', { class: 'w-dynamic-form__unsupported' }, '一对一表单节点仅在动态表单布局中渲染')
+      }
+      return renderOneToOneEditor({
+        model: bridge.model,
+        field: String(field),
+        title: nodeProps.node.props?.title,
+        columns: nodeProps.node.props?.columns || [],
+        loadRefOptions: bridge.loadRefOptions
+      })
+    }
+  }
+}
+
 /** 任意节点：表单专用类型走桥接组件，其余委托页面设计器渲染器 */
 const PageNodeAny = {
   name: 'WFormPageNode',
@@ -122,6 +144,7 @@ const PageNodeAny = {
       if (type === 'form-field') return h(FormFieldNode, { node: nodeProps.node })
       if (type === 'form-grid') return h(FormGridNode, { node: nodeProps.node })
       if (type === 'form-subtable') return h(FormSubtableNode, { node: nodeProps.node })
+      if (type === 'form-one') return h(FormOneNode, { node: nodeProps.node })
       return h(RenderComponent, { node: nodeProps.node, pageCode: '' })
     }
   }
@@ -136,7 +159,7 @@ const PageNodeAny = {
  * 每次渲染前检测缺失立即补注册，否则会渲染成「未知组件」。
  */
 export function ensureFormPageComponents() {
-  if (getComponent('form-field') && getComponent('form-grid') && getComponent('form-subtable')) return
+  if (getComponent('form-field') && getComponent('form-grid') && getComponent('form-subtable') && getComponent('form-one')) return
   registerComponent({
     type: 'form-field',
     label: '模型字段（表单布局）',
@@ -158,6 +181,13 @@ export function ensureFormPageComponents() {
     category: 'form',
     defaultNode: () => ({ type: 'form-subtable', props: { field: '', title: '子表', columns: [{ field: '', label: '' }] }, styles: {} }),
     render: ({ node }) => h(FormSubtableNode, { node })
+  })
+  registerComponent({
+    type: 'form-one',
+    label: '一对一表单（表单布局）',
+    category: 'form',
+    defaultNode: () => ({ type: 'form-one', props: { field: '', title: '一对一表单', columns: [{ field: '', label: '' }] }, styles: {} }),
+    render: ({ node }) => h(FormOneNode, { node })
   })
 }
 

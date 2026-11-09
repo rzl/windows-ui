@@ -273,4 +273,6 @@ defineExpose({ validate: () => runtime.validate() })
   padding: 8px 8px 4px;
 }
 .w-dynamic-form .w-dynamic-form__subtable--flush { border: none; }
+/* 一对一表单：字段以两列表单项栅格呈现 */
+.w-dynamic-form .w-dynamic-form__one-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 4px 8px; }
 </style>
