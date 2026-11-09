@@ -29,7 +29,7 @@ import type { PageNode, PropertySchemaField } from '@windows-ui/core'
 import { getFormLayoutDesignContext } from './context'
 import type { FormLayoutFieldMeta } from './context'
 
-export const FORM_LAYOUT_COMPONENT_TYPES = ['form-field', 'form-grid', 'form-subtable']
+export const FORM_LAYOUT_COMPONENT_TYPES = ['form-field', 'form-grid', 'form-subtable', 'form-one']
 
 function fieldOptions(): PropertySchemaField['options'] {
   return getFormLayoutDesignContext().formFields.map((f) => ({
@@ -92,6 +92,20 @@ function renderFieldControl(meta: FormLayoutFieldMeta) {
   }
 }
 
+/** 一对一表单画布预览：按字段配置渲染禁用控件 */
+function renderOnePreview(node: PageNode) {
+  const columns = node.props?.columns || []
+  return h(WCard, { header: node.props?.title || '一对一表单' }, () => [
+    h('div', { class: 'w-fl-one' }, columns.map((col: any) =>
+      h('div', { class: 'w-fl-field', key: col.field }, [
+        h('div', { class: 'w-fl-field__label' }, col.label || col.field || '未绑定'),
+        h('div', { class: 'w-fl-field__missing' }, `${col.label || col.field || '未绑定'} 控件（${col.type || 'input'}）`)
+      ])
+    )),
+    h('div', { class: 'w-fl-subtable-tip' }, `一对一键：${node.props?.field || '未绑定'}，按外键保存到 ${node.props?.subModelCode || '未配置模型'}`)
+  ])
+}
+
 function renderSubtablePreview(node: PageNode) {
   const columns = (node.props?.columns || []).map((col: any) => ({
     prop: col.field,
@@ -110,6 +124,8 @@ function renderFormLayoutNode(node: PageNode): VNode {
       return renderFieldPreview(node)
     case 'form-subtable':
       return renderSubtablePreview(node)
+    case 'form-one':
+      return renderOnePreview(node)
     case 'form-grid':
       return h('div', {
         class: 'w-fl-grid',
@@ -187,6 +203,48 @@ export function registerFormLayoutComponents() {
     render: ({ node }) => renderFormLayoutNode(node),
     propertySchema: [
       { type: 'number', key: 'props.span', label: '列数', min: 1, max: 6, step: 1, default: 2 }
+    ]
+  })
+
+  registerComponent({
+    type: 'form-one',
+    label: '一对一表单',
+    category: 'form',
+    defaultNode: () => ({
+      type: 'form-one',
+      props: { field: '', title: '一对一表单', columns: [{ field: '', label: '', type: 'input' }], subModelCode: '', foreignField: '', localField: '' },
+      styles: {}
+    }),
+    render: ({ node }) => renderFormLayoutNode(node),
+    propertySchema: [
+      { type: 'input', key: 'props.field', label: '数据键', placeholder: '一对一数据在表单数据中的键名，如关联编码' },
+      { type: 'input', key: 'props.title', label: '标题', default: '一对一表单' },
+      {
+        type: 'items',
+        key: 'props.columns',
+        label: '字段配置',
+        columns: [
+          { key: 'field', label: '字段名' },
+          { key: 'label', label: '显示名' },
+          {
+            key: 'type',
+            label: '控件',
+            type: 'select',
+            options: [
+              { label: '文本', value: 'input' },
+              { label: '数字', value: 'number' },
+              { label: '日期', value: 'date' },
+              { label: '开关', value: 'switch' },
+              { label: '引用', value: 'ref' }
+            ]
+          },
+          { key: 'ref', label: '引用模型.字段' }
+        ],
+        default: []
+      },
+      { type: 'select', key: 'props.subModelCode', label: '关联模型', options: modelOptions() },
+      { type: 'input', key: 'props.foreignField', label: '外键字段', placeholder: '子模型的外键字段' },
+      { type: 'input', key: 'props.localField', label: '本地字段', placeholder: '默认 id' }
     ]
   })
 

@@ -11,6 +11,8 @@ export interface SubtableConfig {
   localField: string
   /** 子表标题 */
   title?: string
+  /** 形态：list 子表（默认，数组行）/ one 一对一（对象单行，按外键 upsert） */
+  mode?: 'list' | 'one'
 }
 
 /** 兼容两种布局形态：页面设计器节点树 { components } 与旧版 FormLayout { children } */
@@ -22,7 +24,7 @@ export function extractSubtableConfigs(layout: any): SubtableConfig[] {
       node.forEach(visit)
       return
     }
-    if (node.type === 'form-subtable' || node.type === 'subtable') {
+    if (node.type === 'form-subtable' || node.type === 'subtable' || node.type === 'form-one') {
       const props = node.props || node
       if (props.field && props.subModelCode && props.foreignField) {
         configs.push({
@@ -30,7 +32,8 @@ export function extractSubtableConfigs(layout: any): SubtableConfig[] {
           subModelCode: props.subModelCode,
           foreignField: props.foreignField,
           localField: props.localField || 'id',
-          title: props.title
+          title: props.title,
+          mode: node.type === 'form-one' ? 'one' : 'list'
         })
       }
     }

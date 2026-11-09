@@ -474,8 +474,8 @@ async function openDialog(row?: any) {
   dialogTitle.value = row ? '编辑' : '新增'
   if (row) {
     Object.assign(formModel, JSON.parse(JSON.stringify(row)))
-    // 表单布局配置了子表时，加载主记录下的明细行供行内编辑；
-    // 只有加载成功的子表才允许随保存提交，避免加载失败时以空数组覆盖已有明细
+    // 表单布局配置了子表/一对一表单时，加载主记录下的关联数据供编辑；
+    // 只有加载成功的配置键才允许随保存提交，避免加载失败时以空数据覆盖已有明细
     const subConfigs = extractSubtableConfigs(formConfig.layout)
     subtableLoadedKeys.value = new Set(subConfigs.map((c) => c.field))
     for (const cfg of subConfigs) {
@@ -483,16 +483,25 @@ async function openDialog(row?: any) {
       const filters = { logic: 'and', conditions: [{ field: cfg.foreignField, op: 'eq', value: localValue }] }
       try {
         const result = await lowcodeApi.getDynamicList(cfg.subModelCode, { page: 1, pageSize: 500, filters: JSON.stringify(filters) })
-        formModel[cfg.field] = (result.list || []).map((r: any) => JSON.parse(JSON.stringify(r)))
+        if (cfg.mode === 'one') {
+          // 一对一：取单条记录作为对象绑定（无记录时空对象）
+          formModel[cfg.field] = result.list?.[0] ? JSON.parse(JSON.stringify(result.list[0])) : {}
+        } else {
+          formModel[cfg.field] = (result.list || []).map((r: any) => JSON.parse(JSON.stringify(r)))
+        }
       } catch (e) {
         console.error(`加载子表 ${cfg.subModelCode} 明细失败`, e)
-        formModel[cfg.field] = []
+        formModel[cfg.field] = cfg.mode === 'one' ? {} : []
         subtableLoadedKeys.value.delete(cfg.field)
       }
     }
   } else {
-    // 新增场景：空数组是安全初始值，直接允许提交
-    subtableLoadedKeys.value = new Set(extractSubtableConfigs(formConfig.layout).map((c) => c.field))
+    // 新增场景：空数组/空对象是安全初始值，直接允许提交
+    const subConfigs = extractSubtableConfigs(formConfig.layout)
+    subtableLoadedKeys.value = new Set(subConfigs.map((c) => c.field))
+    for (const cfg of subConfigs) {
+      formModel[cfg.field] = cfg.mode === 'one' ? {} : []
+    }
   }
   dialogVisible.value = true
 }

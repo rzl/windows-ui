@@ -27,7 +27,7 @@ describe('extractSubtableConfigs', () => {
       ]
     }
     expect(extractSubtableConfigs(layout)).toEqual([
-      { field: 'items', subModelCode: 'erp_sales_order_item', foreignField: 'order', localField: 'id', title: '明细' }
+      { field: 'items', subModelCode: 'erp_sales_order_item', foreignField: 'order', localField: 'id', title: '明细', mode: 'list' }
     ])
   })
 
@@ -42,6 +42,7 @@ describe('extractSubtableConfigs', () => {
     expect(configs.length).toBe(1)
     expect(configs[0].field).toBe('details')
     expect(configs[0].localField).toBe('id')
+    expect(configs[0].mode).toBe('list')
   })
 
   it('应跳过未配置子模型或外键的子表节点', () => {
