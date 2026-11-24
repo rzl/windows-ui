@@ -12,7 +12,7 @@
       @blur="handleBlur"
     />
     <w-icon v-if="suffixIcon" :name="suffixIcon" :size="size" class="w-input__suffix" />
-    <w-icon v-if="clearable && modelValue" name="close" :size="size" class="w-input__clear" @click="handleClear" />
+    <w-icon v-if="clearable && modelValue && !disabled && !readonly" name="close" :size="size" class="w-input__clear" @click="handleClear" />
   </div>
 </template>
 
@@ -49,7 +49,11 @@ const handleBlur = (e: FocusEvent) => {
   emit('blur', e)
   formItemContext?.triggerValidate?.('blur')
 }
-const handleClear = () => { emit('update:modelValue', ''); emit('clear') }
+const handleClear = () => {
+  if (props.disabled || props.readonly) return
+  emit('update:modelValue', '')
+  emit('clear')
+}
 </script>
 
 <style scoped>

@@ -11,7 +11,7 @@
       @input="handleInput"
     />
     <button class="w-input-number__increase" :disabled="disabled || modelValue === undefined || modelValue >= max" @click="increase">+</button>
-    <w-icon v-if="clearable && modelValue !== undefined && modelValue !== null" name="close" :size="size" class="w-input-number__clear" @click="handleClear" />
+    <w-icon v-if="clearable && modelValue !== undefined && modelValue !== null && !disabled" name="close" :size="size" class="w-input-number__clear" @click="handleClear" />
   </div>
 </template>
 

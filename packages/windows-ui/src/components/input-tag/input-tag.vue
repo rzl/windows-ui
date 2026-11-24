@@ -3,7 +3,7 @@
     <w-tag
       v-for="(tag, i) in modelValue"
       :key="i"
-      closable
+      :closable="!disabled"
       :size="size"
       @close="removeTag(i)"
     >{{ tag }}</w-tag>
@@ -15,7 +15,7 @@
       @keydown.enter="addTag"
       @keydown.backspace="handleBackspace"
     />
-    <w-icon v-if="clearable && modelValue.length" name="close" :size="size" class="w-input-tag__clear" @click="handleClear" />
+    <w-icon v-if="clearable && modelValue.length && !disabled" name="close" :size="size" class="w-input-tag__clear" @click="handleClear" />
   </div>
 </template>
 

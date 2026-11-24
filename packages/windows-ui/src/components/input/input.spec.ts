@@ -104,4 +104,18 @@ describe('Input', () => {
     expect(wrapper.emitted('update:modelValue')![0]).toEqual([''])
     expect(wrapper.emitted('clear')).toHaveLength(1)
   })
+
+  it('禁用或只读时不应显示清除按钮', async () => {
+    const disabledWrapper = mount(Input, {
+      props: { modelValue: 'abc', clearable: true, disabled: true },
+      global: { stubs: { WIcon: true } }
+    })
+    expect(disabledWrapper.find('.w-input__clear').exists()).toBe(false)
+
+    const readonlyWrapper = mount(Input, {
+      props: { modelValue: 'abc', clearable: true, readonly: true },
+      global: { stubs: { WIcon: true } }
+    })
+    expect(readonlyWrapper.find('.w-input__clear').exists()).toBe(false)
+  })
 })
