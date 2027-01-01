@@ -20,6 +20,8 @@ export default {
   是: 'Yes',
   否: 'No',
   保存设置: 'Save Settings',
+  还原设置: 'Restore Settings',
+  '确定要将所有设置恢复为默认值吗？': 'Are you sure you want to restore all settings to their defaults?',
   取消: 'Cancel',
   退出: 'Logout',
   首页: 'Home',

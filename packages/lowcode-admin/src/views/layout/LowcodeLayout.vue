@@ -137,6 +137,7 @@
         <w-switch v-model="settings.vconsoleEnabled" :active-text="t('是')" :inactive-text="t('否')" />
       </w-form-item>
       <div class="settings-actions">
+        <w-button type="danger" plain @click="resetSettings">{{ t('还原设置') }}</w-button>
         <w-button type="primary" @click="saveSettings">{{ t('保存设置') }}</w-button>
         <w-button @click="settingsVisible = false">{{ t('取消') }}</w-button>
       </div>
@@ -153,6 +154,7 @@ import { useMenuStore } from '@/stores/menu'
 import { useLowcodeLocale, type LocaleType } from '@/locale'
 import { useScreen } from '@/composables/useScreen'
 import { setMessageApi } from '@/utils/toast'
+import { confirmDialog } from '@/utils/confirm'
 import NotificationCenter from '@/components/NotificationCenter.vue'
 
 const route = useRoute()
@@ -229,6 +231,18 @@ function saveSettings() {
   app.theme.warning = settings.theme.warning
   app.theme.danger = settings.theme.danger
   settingsVisible.value = false
+}
+
+/** 还原设置：二次确认后将全部设置恢复为默认值，并同步回抽屉表单 */
+async function resetSettings() {
+  const confirmed = await confirmDialog(t('确定要将所有设置恢复为默认值吗？'), t('还原设置'))
+  if (!confirmed) return
+  app.resetSettings()
+  settings.locale = app.locale
+  settings.size = app.size
+  settings.mode = app.mode
+  settings.vconsoleEnabled = app.vconsoleEnabled
+  settings.theme = { ...app.theme }
 }
 
 watch(() => app.locale, () => {

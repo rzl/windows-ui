@@ -18,6 +18,20 @@ export type LowcodeThemeMode = 'light' | 'dark' | 'auto'
 
 const STORAGE_KEY = 'lowcode-admin-settings'
 
+/** 系统设置的默认值，供还原设置使用 */
+const DEFAULT_SETTINGS = {
+  size: 'default' as 'small' | 'default' | 'large',
+  locale: 'zh-CN' as LocaleType,
+  mode: 'light' as LowcodeThemeMode,
+  vconsoleEnabled: false,
+  theme: {
+    primary: '#245edb',
+    success: '#3a9e3a',
+    warning: '#e4a010',
+    danger: '#d92b2b'
+  }
+}
+
 function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -35,15 +49,15 @@ export const useAppStore = defineStore('app', () => {
   const mobileSidebarVisible = ref(false)
   const isMobile = ref(false)
   const screenWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
-  const size = ref<'small' | 'default' | 'large'>(saved?.size || 'default')
-  const locale = ref<LocaleType>(saved?.locale || 'zh-CN')
-  const mode = ref<LowcodeThemeMode>(saved?.mode || 'light')
-  const vconsoleEnabled = ref<boolean>(saved?.vconsoleEnabled || false)
+  const size = ref<'small' | 'default' | 'large'>(saved?.size || DEFAULT_SETTINGS.size)
+  const locale = ref<LocaleType>(saved?.locale || DEFAULT_SETTINGS.locale)
+  const mode = ref<LowcodeThemeMode>(saved?.mode || DEFAULT_SETTINGS.mode)
+  const vconsoleEnabled = ref<boolean>(saved?.vconsoleEnabled || DEFAULT_SETTINGS.vconsoleEnabled)
   const theme = reactive({
-    primary: saved?.theme?.primary || '#245edb',
-    success: saved?.theme?.success || '#3a9e3a',
-    warning: saved?.theme?.warning || '#e4a010',
-    danger: saved?.theme?.danger || '#d92b2b'
+    primary: saved?.theme?.primary || DEFAULT_SETTINGS.theme.primary,
+    success: saved?.theme?.success || DEFAULT_SETTINGS.theme.success,
+    warning: saved?.theme?.warning || DEFAULT_SETTINGS.theme.warning,
+    danger: saved?.theme?.danger || DEFAULT_SETTINGS.theme.danger
   })
   const visitedViews = ref<TabItem[]>([
     { name: 'Dashboard', path: '/dashboard', title: '仪表盘' }
@@ -77,6 +91,18 @@ export const useAppStore = defineStore('app', () => {
 
   function setMode(value: LowcodeThemeMode) {
     mode.value = value
+  }
+
+  /** 还原设置：将语言、尺寸、主题模式、VConsole 与主题色全部恢复为默认值（watch 会自动持久化） */
+  function resetSettings() {
+    size.value = DEFAULT_SETTINGS.size
+    locale.value = DEFAULT_SETTINGS.locale
+    mode.value = DEFAULT_SETTINGS.mode
+    vconsoleEnabled.value = DEFAULT_SETTINGS.vconsoleEnabled
+    theme.primary = DEFAULT_SETTINGS.theme.primary
+    theme.success = DEFAULT_SETTINGS.theme.success
+    theme.warning = DEFAULT_SETTINGS.theme.warning
+    theme.danger = DEFAULT_SETTINGS.theme.danger
   }
 
   function toggleSidebar() {
@@ -160,6 +186,7 @@ export const useAppStore = defineStore('app', () => {
     setScreenWidth,
     setLocale,
     setMode,
+    resetSettings,
     addView,
     removeView,
     removeOthers,
